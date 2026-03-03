@@ -40,13 +40,25 @@ function InitialRedirect() {
 }
 
 function AdminStartRedirect() {
-  const { config, loading } = useAdminConfig();
+  const { config, loading, error, reload } = useAdminConfig();
   if (loading) {
     return <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-secondary)' }}>Загрузка…</div>;
   }
 
-  const hasCatalogAccess = config?.access?.catalog !== false;
-  const hasMainAccess = config?.access?.main === true;
+  if (!config) {
+    return (
+      <div className="admin-card admin-module-locked">
+        <h2 className="admin-card-title">Не удалось загрузить конфигурацию админ-панели</h2>
+        <p>{error || 'Сервер не вернул настройки доступа. Проверьте backend/.env (ADMIN_* переменные).'}</p>
+        <button type="button" className="admin-btn admin-btn-secondary" onClick={reload}>
+          Повторить
+        </button>
+      </div>
+    );
+  }
+
+  const hasCatalogAccess = config.access?.catalog === true;
+  const hasMainAccess = config.access?.main === true;
 
   if (hasMainAccess && config?.modules?.dashboard) {
     return <Navigate to="/admin/dashboard" replace />;

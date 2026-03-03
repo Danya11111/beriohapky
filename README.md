@@ -210,6 +210,7 @@ Telegram-бот с мини-приложением для автоматизац
    cp backend/.env.example backend/.env
    ```
    Обязательные переменные: `TELEGRAM_BOT_TOKEN`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `PII_ENCRYPTION_KEY`, `PII_HASH_SALT`, а в production — `API_URL`, `WEBAPP_URL`, `CORS_ORIGIN`.
+   Для полной админ-панели проверьте, что заданы `ADMIN_ACCESS_MAIN_TELEGRAM_IDS` и включены нужные модули `ADMIN_MODULE_*` (например `ADMIN_MODULE_DASHBOARD=true`, `ADMIN_MODULE_USERS=true`, `ADMIN_MODULE_EXPORT=true`).
    Не храните реальные секреты в git.
 
 **Важно:** не запускайте `npm run dev` из корня проекта (`/opt/TG_BOT_Chvetyk/TG_BOT_Chvetyk`) — там нет `package.json`. Всегда переходите в `backend/` или `frontend/`.

@@ -19,9 +19,21 @@ export default function AdminAccessGate({
   requireAccess?: 'catalog' | 'main';
   children: ReactNode;
 }) {
-  const { config, loading } = useAdminConfig();
+  const { config, loading, error, reload } = useAdminConfig();
   if (loading) {
     return <div className="admin-card">Проверка доступа...</div>;
+  }
+
+  if (!config) {
+    return (
+      <div className="admin-card admin-module-locked">
+        <h2 className="admin-card-title">Не удалось загрузить настройки админ-панели</h2>
+        <p>{error || 'Сервер не вернул конфигурацию доступа. Проверьте backend/.env и доступ к /api/admin/config.'}</p>
+        <button type="button" className="admin-btn admin-btn-secondary" onClick={reload}>
+          Повторить
+        </button>
+      </div>
+    );
   }
 
   if (requireAccess && config?.access?.[requireAccess] === false) {

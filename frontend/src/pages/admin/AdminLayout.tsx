@@ -8,7 +8,7 @@ import './admin.css';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
-  const { config: adminConfig } = useAdminConfig();
+  const { config: adminConfig, loading: adminConfigLoading, error: adminConfigError, reload: reloadAdminConfig } = useAdminConfig();
   const [status, setStatus] = useState<'loading' | 'forbidden' | 'ok'>('loading');
 
   // В Mini App при открытии админки запрашиваем полный экран (иначе может оставаться маленькое окно)
@@ -74,6 +74,52 @@ export default function AdminLayout() {
         >
           В профиль
         </button>
+      </div>
+    );
+  }
+
+  if (adminConfigLoading) {
+    return (
+      <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+        Загружаем конфигурацию админ-панели…
+      </div>
+    );
+  }
+
+  if (!adminConfig) {
+    return (
+      <div
+        style={{
+          minHeight: '60vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '12px',
+          padding: '24px',
+          color: 'var(--text-primary)',
+        }}
+      >
+        <div style={{ fontSize: '18px', fontWeight: 600 }}>Не удалось открыть админ-панель</div>
+        <div style={{ fontSize: '13px', color: 'var(--text-secondary)', maxWidth: '380px', textAlign: 'center' }}>
+          {adminConfigError || 'Сервер не вернул настройки доступа. Проверьте переменные ADMIN_* и доступ к /api/admin/config.'}
+        </div>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <button
+            type="button"
+            onClick={reloadAdminConfig}
+            className="admin-btn admin-btn-primary"
+          >
+            Повторить
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/profile')}
+            className="admin-btn admin-btn-secondary"
+          >
+            В профиль
+          </button>
+        </div>
       </div>
     );
   }
