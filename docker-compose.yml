@@ -56,27 +56,11 @@ services:
       BACKEND_PORT: ${BACKEND_PORT:-3001}
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_USER: ${DB_USER:-beriohabky}
-      DB_PASSWORD: ${DB_PASSWORD:-chvetyk_password}
-      DB_NAME: ${DB_NAME:-beriohabky_db}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
-      MANAGER_TELEGRAM_IDS: ${MANAGER_TELEGRAM_IDS:-}
-      MANAGER_GROUP_CHAT_ID: ${MANAGER_GROUP_CHAT_ID:-}
-      # Forum topics (supergroup with Topics)
-      ORDERS_GROUP_CHAT_ID: ${ORDERS_GROUP_CHAT_ID:-}
-      ORDERS_THREAD_ID: ${ORDERS_THREAD_ID:-}
-      SUPPORT_GROUP_CHAT_ID: ${SUPPORT_GROUP_CHAT_ID:-}
-      SUPPORT_LOG_THREAD_ID: ${SUPPORT_LOG_THREAD_ID:-}
-      SUPPORT_TIME_ZONE: ${SUPPORT_TIME_ZONE:-Europe/Moscow}
-      WEBAPP_URL: ${WEBAPP_URL:-http://localhost:3000}
-      API_URL: ${API_URL:-http://localhost:3000}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
-      DISABLE_RATE_LIMIT: ${DISABLE_RATE_LIMIT:-false}
       # Posiflora API (Удалено)
     ports:
-      - "${BACKEND_PORT:-3001}:3000"
+      - "3000:3000"
     depends_on:
       postgres:
         condition: service_healthy

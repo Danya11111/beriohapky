@@ -4,6 +4,7 @@ Telegram-бот с мини-приложением для автоматизац
 
 ## 📚 Документация
 
+- [**deploy/SETUP_DOMAIN_CICD.md**](deploy/SETUP_DOMAIN_CICD.md) — домен `beriohapkybot.ru`, SSL и автодеплой (GitHub Actions)
 - [**docs/SUMMARY.md**](docs/SUMMARY.md) — выжимка проекта, что работает и что дорабатывать
 - [**docs/architecture.md**](docs/architecture.md) — архитектура и структура
 - [**docs/ORDER_FLOW.md**](docs/ORDER_FLOW.md) — поток заказов

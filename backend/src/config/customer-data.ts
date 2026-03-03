@@ -121,7 +121,7 @@ export const customerData = {
   // Используется: frontend/Checkout — ссылка открывает страницу с QR (NSPK СБП). К сумме подставляется &sum= в копейках.
   sbpQr: {
     enabled: true,
-    paymentUrl: 'https://qr.nspk.ru/BS1A005BS9AAKLUJ9R0BQELDB9JR9IUP?type=01&bank=100000000005&crc=C690',
+    paymentUrl: 'https://qr.nspk.ru/BS2A0007F51PLDJF8J9AH8RBMBEG5VUG?type=01&bank=100000000008&crc=BC59',
     note: 'Нажмите кнопку ниже — откроется страница оплаты СБП с подставленной суммой. После оплаты загрузите чек.',
   },
 
