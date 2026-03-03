@@ -111,6 +111,11 @@ function getBootErrorInfo(err: unknown): { message: string; kind: 'auth' | 'netw
   return { message, kind };
 }
 
+function isMissingInitDataError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return msg.includes('initdata') || msg.includes('x-telegram-init-data');
+}
+
 function buildErrorDetailsForCopy(rawError: unknown): string {
   const err = rawError as Error & { response?: { status?: number; config?: { url?: string }; data?: unknown } };
   const initDataNow = getTelegramInitData();
@@ -409,9 +414,19 @@ function App() {
               if (!cancelled) {
                 const retryInfo = getBootErrorInfo(retryErr);
                 if (retryInfo.kind === 'auth') {
-                  // Fail-open for UI: allow opening catalog/profile even when Telegram initData is flaky.
-                  // Protected APIs remain guarded by backend auth anyway.
-                  setBoot({ status: 'ok', consentAccepted: true });
+                  // If initData is fully absent (opened outside Telegram), do not fail-open:
+                  // show actionable error instead of endless 401 loop.
+                  if (isMissingInitDataError(retryErr)) {
+                    setBoot({
+                      status: 'error',
+                      message: 'Приложение открыто вне Telegram Mini App (нет initData). Откройте его из меню бота в Telegram.',
+                      kind: 'auth',
+                      rawError: retryErr,
+                    });
+                  } else {
+                    // For transient Telegram auth glitches keep fail-open behavior.
+                    setBoot({ status: 'ok', consentAccepted: true });
+                  }
                 } else {
                   setBoot({ status: 'error', message: retryInfo.message, kind: retryInfo.kind, rawError: retryErr });
                 }

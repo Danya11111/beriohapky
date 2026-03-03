@@ -1,6 +1,7 @@
 // CHANGE: feature flags and role for admin UI (from GET /api/admin/config)
 import { useEffect, useState } from 'react';
 import { getAdminConfig, type AdminConfig } from '../api/admin.api';
+import { getTelegramInitData } from '../utils/initData';
 
 export function useAdminConfig() {
   const [config, setConfig] = useState<AdminConfig | null>(null);
@@ -12,6 +13,15 @@ export function useAdminConfig() {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    const initData = getTelegramInitData();
+    if (!initData) {
+      setConfig(null);
+      setError('Админ-панель доступна только из Telegram Mini App (нет initData).');
+      setLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
     getAdminConfig()
       .then((nextConfig) => {
         if (cancelled) return;

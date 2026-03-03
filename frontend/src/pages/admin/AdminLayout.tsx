@@ -3,6 +3,7 @@ import { Outlet, useNavigate, NavLink } from 'react-router-dom';
 import WebApp from '@twa-dev/sdk';
 import { getMe } from '../../api/users.api';
 import { useAdminConfig } from '../../hooks/useAdminConfig';
+import { getTelegramInitData } from '../../utils/initData';
 import AdminErrorBoundary from './AdminErrorBoundary';
 import './admin.css';
 
@@ -10,6 +11,7 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const { config: adminConfig, loading: adminConfigLoading, error: adminConfigError, reload: reloadAdminConfig } = useAdminConfig();
   const [status, setStatus] = useState<'loading' | 'forbidden' | 'ok'>('loading');
+  const [forbiddenReason, setForbiddenReason] = useState<string>('');
 
   // В Mini App при открытии админки запрашиваем полный экран (иначе может оставаться маленькое окно)
   useEffect(() => {
@@ -23,15 +25,30 @@ export default function AdminLayout() {
   }, []);
 
   useEffect(() => {
+    if (!getTelegramInitData()) {
+      setForbiddenReason('Откройте админ-панель из Telegram Mini App (в обычном браузере нет Telegram initData).');
+      setStatus('forbidden');
+      return;
+    }
     getMe()
       .then((data) => {
         if (data.isAdmin) {
+          setForbiddenReason('');
           setStatus('ok');
         } else {
+          setForbiddenReason('Ваш Telegram-аккаунт не имеет доступа к админ-панели.');
           setStatus('forbidden');
         }
       })
-      .catch(() => setStatus('forbidden'));
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (/init.?data|telegram|401|403|авторизац/i.test(msg)) {
+          setForbiddenReason('Не удалось подтвердить Telegram-сессию. Откройте админ-панель из меню бота в Telegram.');
+        } else {
+          setForbiddenReason('Доступ запрещён или временно недоступен.');
+        }
+        setStatus('forbidden');
+      });
   }, []);
 
   if (status === 'loading') {
@@ -57,7 +74,7 @@ export default function AdminLayout() {
       >
         <div style={{ fontSize: '18px', fontWeight: 600, marginBottom: '8px' }}>403</div>
         <div style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-          Доступ запрещён
+          {forbiddenReason || 'Доступ запрещён'}
         </div>
         <button
           type="button"
