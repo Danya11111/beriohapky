@@ -35,9 +35,6 @@ COPY --from=backend-build /app/backend/node_modules ./node_modules
 COPY --from=backend-build /app/backend/package*.json ./
 COPY --from=backend-build /app/backend/dist ./dist
 COPY --from=backend-build /app/backend/src/database/migrations ./dist/database/migrations
-COPY --from=backend-build /app/backend/scripts ./scripts
-# SECURITY: production image contains tests by design (post-deploy E2E). No secrets in layers.
-COPY --from=backend-build /app/backend/tests ./tests
 COPY --from=backend-build /app/backend/vitest.config.ts ./
 COPY --from=backend-build /app/backend/src ./src
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist

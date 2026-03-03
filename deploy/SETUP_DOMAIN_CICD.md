@@ -16,7 +16,7 @@ sudo systemctl enable --now docker
 sudo mkdir -p /opt/beriohapky
 sudo chown -R $USER:$USER /opt/beriohapky
 cd /opt/beriohapky
-git clone <YOUR_GIT_REPO_URL> app
+git clone https://github.com/Danya11111/beriohapky.git app
 cd app
 ```
 
@@ -47,7 +47,7 @@ sudo systemctl reload nginx
 ## 6) SSL (Let's Encrypt)
 
 ```bash
-sudo certbot --nginx -d beriohapkybot.ru -d www.beriohapkybot.ru --redirect -m <YOUR_EMAIL> --agree-tos -n
+sudo certbot --nginx -d beriohapkybot.ru -d www.beriohapkybot.ru --redirect -m daniil.arhipov.2005@gmail.com --agree-tos -n
 ```
 
 ## 7) GitHub Secrets для автодеплоя
@@ -75,3 +75,9 @@ docker compose ps
 ```
 
 Если `/health` отвечает `200`, домен и деплой настроены корректно.
+
+
+mkdir -p /root/.ssh
+chmod 700 /root/.ssh
+echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFsaVyAcr9478iEG8fWGnMGa7WMEfA/0O9ehbXWeGU6O github-actions" >> /root/.ssh/authorized_keys
+chmod 600 /root/.ssh/authorized_keys
