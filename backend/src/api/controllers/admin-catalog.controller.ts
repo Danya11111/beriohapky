@@ -1,0 +1,289 @@
+import fs from 'fs/promises';
+import path from 'path';
+import { randomUUID } from 'crypto';
+import { Request, Response } from 'express';
+import { db } from '../../database/connection';
+import { buildSuccessResponse } from '../utils/response';
+import { ValidationError, NotFoundError } from '../../utils/errors';
+
+type CompositionLine = { name: string; quantity: number };
+
+function toCategorySlug(value: string): string {
+  const base = value
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9а-яё-]/gi, '')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return base || `category-${Date.now()}`;
+}
+
+async function getUniqueCategorySlug(baseName: string, preferredSlug?: string): Promise<string> {
+  const rawBase = preferredSlug?.trim() || toCategorySlug(baseName);
+  let slug = rawBase;
+  let suffix = 1;
+  while (true) {
+    const exists = await db.query<{ id: number }>('SELECT id FROM categories WHERE slug = $1 LIMIT 1', [slug]);
+    if (exists.rows.length === 0) {
+      return slug;
+    }
+    slug = `${rawBase}-${suffix}`;
+    suffix += 1;
+  }
+}
+
+function normalizeComposition(raw: unknown): CompositionLine[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item): CompositionLine | null => {
+      if (!item || typeof item !== 'object') return null;
+      const row = item as Record<string, unknown>;
+      const name = typeof row.name === 'string' ? row.name.trim() : '';
+      const quantityRaw = typeof row.quantity === 'number' ? row.quantity : Number(row.quantity);
+      const quantity = Number.isFinite(quantityRaw) ? Math.max(1, Math.floor(quantityRaw)) : 1;
+      if (!name) return null;
+      return { name, quantity };
+    })
+    .filter((item): item is CompositionLine => item !== null);
+}
+
+export const adminCatalogController = {
+  // Categories
+  async getCategories(req: Request, res: Response): Promise<void> {
+    const result = await db.query('SELECT * FROM categories ORDER BY sort_order ASC, id ASC');
+    res.json(buildSuccessResponse(result.rows));
+  },
+
+  async createCategory(req: Request, res: Response): Promise<void> {
+    const { name, slug, parent_id, sort_order, is_active, product_ids, product_order_ids } = req.body;
+    if (!name) throw new ValidationError('Name is required');
+    const categorySlug = await getUniqueCategorySlug(String(name), typeof slug === 'string' ? slug : undefined);
+
+    const result = await db.query(
+      `INSERT INTO categories (name, slug, parent_id, sort_order, is_active)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [name, categorySlug, parent_id || null, sort_order || 0, is_active ?? true]
+    );
+    const created = result.rows[0];
+
+    if (Array.isArray(product_ids) && product_ids.length > 0) {
+      const ids = product_ids.map((id: unknown) => Number(id)).filter((id: number) => Number.isInteger(id) && id > 0);
+      if (ids.length > 0) {
+        await db.query(`UPDATE products SET category_id = $1, updated_at = NOW() WHERE id = ANY($2::int[])`, [created.id, ids]);
+      }
+    }
+    if (Array.isArray(product_order_ids) && product_order_ids.length > 0) {
+      const orderedIds = product_order_ids
+        .map((id: unknown) => Number(id))
+        .filter((id: number) => Number.isInteger(id) && id > 0);
+      for (let index = 0; index < orderedIds.length; index += 1) {
+        await db.query(
+          `UPDATE products SET category_id = $1, sort_order = $2, updated_at = NOW() WHERE id = $3`,
+          [created.id, index, orderedIds[index]]
+        );
+      }
+    }
+
+    res.json(buildSuccessResponse(created));
+  },
+
+  async updateCategory(req: Request, res: Response): Promise<void> {
+    const id = parseInt(req.params.id, 10);
+    const { name, slug, parent_id, sort_order, is_active, product_ids, product_order_ids } = req.body;
+    let nextSlug: string | undefined;
+    if (typeof slug === 'string' && slug.trim().length > 0) {
+      nextSlug = slug.trim();
+    }
+    
+    const result = await db.query(
+      `UPDATE categories 
+       SET name = COALESCE($1, name),
+           slug = COALESCE($2, slug),
+           parent_id = COALESCE($3, parent_id),
+           sort_order = COALESCE($4, sort_order),
+           is_active = COALESCE($5, is_active),
+           updated_at = NOW()
+       WHERE id = $6 RETURNING *`,
+      [name, nextSlug, parent_id, sort_order, is_active, id]
+    );
+
+    if (result.rowCount === 0) throw new NotFoundError('Category not found');
+
+    if (Array.isArray(product_ids)) {
+      const ids = product_ids.map((x: unknown) => Number(x)).filter((x: number) => Number.isInteger(x) && x > 0);
+      await db.query(`UPDATE products SET category_id = NULL, updated_at = NOW() WHERE category_id = $1`, [id]);
+      if (ids.length > 0) {
+        await db.query(`UPDATE products SET category_id = $1, updated_at = NOW() WHERE id = ANY($2::int[])`, [id, ids]);
+      }
+    }
+    if (Array.isArray(product_order_ids) && product_order_ids.length > 0) {
+      const orderedIds = product_order_ids
+        .map((x: unknown) => Number(x))
+        .filter((x: number) => Number.isInteger(x) && x > 0);
+      for (let index = 0; index < orderedIds.length; index += 1) {
+        await db.query(
+          `UPDATE products SET category_id = $1, sort_order = $2, updated_at = NOW() WHERE id = $3`,
+          [id, index, orderedIds[index]]
+        );
+      }
+    }
+
+    res.json(buildSuccessResponse(result.rows[0]));
+  },
+
+  async deleteCategory(req: Request, res: Response): Promise<void> {
+    const id = parseInt(req.params.id, 10);
+    const result = await db.query('DELETE FROM categories WHERE id = $1 RETURNING id', [id]);
+    if (result.rowCount === 0) throw new NotFoundError('Category not found');
+    res.json(buildSuccessResponse({ success: true }));
+  },
+
+  // Products
+  async getProducts(req: Request, res: Response): Promise<void> {
+    const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
+    const limit = Math.max(1, parseInt(req.query.limit as string || '20', 10));
+    const offset = (page - 1) * limit;
+
+    const countResult = await db.query('SELECT COUNT(*) FROM products');
+    const total = parseInt(countResult.rows[0].count, 10);
+
+    const result = await db.query(
+      `SELECT p.*, c.name as category_name 
+       FROM products p 
+       LEFT JOIN categories c ON p.category_id = c.id 
+       ORDER BY p.sort_order ASC, p.id DESC 
+       LIMIT $1 OFFSET $2`,
+      [limit, offset]
+    );
+
+    res.json(buildSuccessResponse({
+      items: result.rows,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
+    }));
+  },
+
+  async createProduct(req: Request, res: Response): Promise<void> {
+    const { category_id, name, description, price, old_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
+    if (!name || price == null) throw new ValidationError('Name and price are required');
+    if (!Array.isArray(images) || images.length === 0) throw new ValidationError('At least one image is required');
+    const stockQuantity =
+      stock_quantity == null || stock_quantity === ''
+        ? null
+        : Math.max(0, Math.floor(Number(stock_quantity)));
+
+    const compositionRows = normalizeComposition(composition);
+    const result = await db.query(
+      `INSERT INTO products (category_id, name, description, price, old_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      [
+        category_id || null, name, description || null, price, old_price || null,
+        JSON.stringify(images || []), in_stock ?? true, is_hit ?? false, sort_order || 0, is_active ?? true,
+        JSON.stringify(compositionRows),
+        stockQuantity,
+      ]
+    );
+    res.json(buildSuccessResponse(result.rows[0]));
+  },
+
+  async updateProduct(req: Request, res: Response): Promise<void> {
+    const id = parseInt(req.params.id, 10);
+    const { category_id, name, description, price, old_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
+    const compositionRows = composition === undefined ? null : normalizeComposition(composition);
+    const hasStockQuantity = stock_quantity !== undefined;
+    const stockQuantity =
+      stock_quantity === undefined
+        ? undefined
+        : stock_quantity == null || stock_quantity === ''
+          ? null
+          : Math.max(0, Math.floor(Number(stock_quantity)));
+    const imagesPayload = images ? JSON.stringify(images) : null;
+    if (Array.isArray(images) && images.length === 0) {
+      throw new ValidationError('Product must contain at least one image');
+    }
+
+    const result = await db.query(
+      `UPDATE products 
+       SET category_id = $1,
+           name = COALESCE($2, name),
+           description = $3,
+           price = COALESCE($4, price),
+           old_price = $5,
+           images = COALESCE($6, images),
+           in_stock = COALESCE($7, in_stock),
+           is_hit = COALESCE($8, is_hit),
+           sort_order = COALESCE($9, sort_order),
+           is_active = COALESCE($10, is_active),
+           composition = COALESCE($11, composition),
+           stock_quantity = CASE WHEN $12 THEN $13 ELSE stock_quantity END,
+           updated_at = NOW()
+       WHERE id = $14 RETURNING *`,
+      [
+        category_id, name, description, price, old_price,
+        imagesPayload, in_stock, is_hit, sort_order, is_active,
+        compositionRows ? JSON.stringify(compositionRows) : null,
+        hasStockQuantity,
+        stockQuantity,
+        id,
+      ]
+    );
+
+    if (result.rowCount === 0) throw new NotFoundError('Product not found');
+    res.json(buildSuccessResponse(result.rows[0]));
+  },
+
+  async deleteProduct(req: Request, res: Response): Promise<void> {
+    const id = parseInt(req.params.id, 10);
+    const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING id', [id]);
+    if (result.rowCount === 0) throw new NotFoundError('Product not found');
+    res.json(buildSuccessResponse({ success: true }));
+  },
+
+  async uploadProductImage(req: Request, res: Response): Promise<void> {
+    const { fileName, contentType, dataBase64 } = req.body ?? {};
+    if (!fileName || !contentType || !dataBase64) {
+      throw new ValidationError('fileName, contentType and dataBase64 are required');
+    }
+
+    if (typeof fileName !== 'string' || typeof contentType !== 'string' || typeof dataBase64 !== 'string') {
+      throw new ValidationError('Invalid upload payload');
+    }
+
+    const allowedMime = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    if (!allowedMime.has(contentType)) {
+      throw new ValidationError('Supported formats: JPG, PNG, WEBP');
+    }
+
+    const cleanName = fileName.replace(/[^\w.\-]/g, '').toLowerCase();
+    const extension = cleanName.includes('.') ? cleanName.split('.').pop() : '';
+    const safeExt =
+      extension && ['jpg', 'jpeg', 'png', 'webp'].includes(extension)
+        ? extension
+        : contentType === 'image/png'
+          ? 'png'
+          : contentType === 'image/webp'
+            ? 'webp'
+            : 'jpg';
+
+    const buffer = Buffer.from(dataBase64, 'base64');
+    if (!buffer.length) {
+      throw new ValidationError('File is empty');
+    }
+    if (buffer.length > 8 * 1024 * 1024) {
+      throw new ValidationError('Max image size is 8MB');
+    }
+
+    const uploadsDir = path.resolve(process.cwd(), 'uploads', 'products');
+    await fs.mkdir(uploadsDir, { recursive: true });
+
+    const savedName = `${Date.now()}-${randomUUID()}.${safeExt}`;
+    const outputPath = path.join(uploadsDir, savedName);
+    await fs.writeFile(outputPath, buffer);
+
+    res.json(
+      buildSuccessResponse({
+        url: `/uploads/products/${savedName}`,
+      })
+    );
+  },
+};

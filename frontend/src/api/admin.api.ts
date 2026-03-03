@@ -1,0 +1,236 @@
+import apiClient from './client';
+
+export type AdminUser = {
+  id: number;
+  name: string | null;
+  phone: string | null;
+  telegramUsername: string | null;
+  telegramId: string;
+  createdAt: string;
+  source: string | null;
+  orderCount: number;
+  totalSum: number;
+  bonusBalance: number;
+};
+
+export type AdminUsersParams = {
+  from?: string;
+  to?: string;
+  source?: string;
+  page?: number;
+  limit?: number;
+  sortBy?: 'created_at' | 'total_sum' | 'order_count' | 'bonus_balance';
+  sortOrder?: 'asc' | 'desc';
+  search?: string;
+};
+
+export type AdminUsersResponse = {
+  data: AdminUser[];
+  pagination?: { page: number; limit: number; total: number; totalPages: number };
+};
+
+export type AdminMetrics = {
+  newUsersToday: number;
+  newUsers7Days: number;
+  newUsers30Days: number;
+  newUsersPeriod: number;
+  totalRevenue: number;
+  avgCheck: number;
+  conversion: number;
+  conversionToOrder?: number;
+  conversionToPayment?: number;
+  conversionToPaymentFromStart?: number;
+  orderCount: number;
+  userCount: number;
+  arpu?: number;
+  revenuePerDayAvg?: number;
+  activeClients?: number;
+  retention7Days?: number;
+  retention30Days?: number;
+};
+
+export type AdminComparison = {
+  newUsersPercent: number;
+  revenuePercent: number;
+  orderCountPercent: number;
+} | null;
+
+export type AdminChartPoint = { date: string; count: number };
+export type AdminChartRevenue = { date: string; total: number };
+export type AdminChartAvgCheck = { date: string; avgCheck: number; orderCount: number };
+export type AdminSource = { source: string; count: number };
+export type AdminUserBySource = { source: string; count: number; percent: number };
+export type AdminTopClient = { userId: number; totalSum: number; telegramUsername: string | null };
+export type AdminCohortRow = { cohortMonth: string; cohortSize: number; repeatCount: number; repeatPercent: number };
+export type AdminFunnelStep = { label: string; count: number; percent: number };
+
+export type AdminAnalyticsData = {
+  metrics: AdminMetrics;
+  comparison: AdminComparison;
+  periodFrom?: string;
+  periodTo?: string;
+  charts: {
+    usersGrowth: AdminChartPoint[];
+    trafficSources: AdminSource[];
+    revenueByDay: AdminChartRevenue[];
+    avgCheckByDay: AdminChartAvgCheck[];
+    chartBucket?: '2h' | 'day';
+  };
+  marketing: {
+    usersBySourcePercent: AdminUserBySource[];
+    repeatPurchasesPercent: number;
+    avgOrdersPerClient: number;
+    ltv: number;
+    cohortAnalysis?: AdminCohortRow[];
+    funnel?: AdminFunnelStep[];
+    clientsWithoutOrdersPercent?: number;
+    cacPlaceholder?: number | null;
+  };
+  top10Clients?: AdminTopClient[];
+  topSources?: AdminSource[];
+  avgOrderIntervalDays?: number | null;
+};
+
+export type AdminTrafficLink = { code: string; label: string; hint: string; url: string };
+
+// Feature flags and role from backend (for conditional UI)
+export type AdminConfig = {
+  trafficLinks?: AdminTrafficLink[];
+  access?: {
+    catalog: boolean;
+    main: boolean;
+  };
+  modules?: {
+    dashboard: boolean;
+    users: boolean;
+    export: boolean;
+    forecast: boolean;
+  };
+  features: {
+    cohorts: boolean;
+    funnel: boolean;
+    retention30: boolean;
+    top10: boolean;
+    avgInterval: boolean;
+    exportXlsx: boolean;
+    forecast?: boolean;
+  };
+  role: 'owner' | 'manager' | 'viewer';
+};
+
+export type AdminForecastPoint = { date: string; value: number; lower: number; upper: number };
+export type AdminForecastData = {
+  historical: { date: string; value: number }[];
+  forecast: AdminForecastPoint[];
+  mape14d: number | null;
+  summary?: { tomorrow: number; week: number; month: number };
+  tips?: string[];
+};
+
+export async function getAdminConfig(): Promise<AdminConfig> {
+  const res = await apiClient.get<{ success: true; data: AdminConfig }>('/api/admin/config');
+  return (res.data?.data ?? { features: {}, role: 'owner' }) as AdminConfig;
+}
+
+export async function uploadAdminProductImage(payload: {
+  fileName: string;
+  contentType: string;
+  dataBase64: string;
+}): Promise<string> {
+  const res = await apiClient.post<{ success: true; data: { url: string } }>(
+    '/api/admin/catalog/products/upload-image',
+    payload
+  );
+  return res.data?.data?.url ?? '';
+}
+
+export async function getAdminUsers(params: AdminUsersParams): Promise<AdminUsersResponse> {
+  const q = new URLSearchParams();
+  if (params.from) q.set('from', params.from);
+  if (params.to) q.set('to', params.to);
+  if (params.source) q.set('source', params.source);
+  if (params.page != null) q.set('page', String(params.page));
+  if (params.limit != null) q.set('limit', String(params.limit));
+  if (params.sortBy) q.set('sortBy', params.sortBy);
+  if (params.sortOrder) q.set('sortOrder', params.sortOrder);
+  if (params.search) q.set('search', params.search);
+  const res = await apiClient.get<{ success: true; data: AdminUser[]; pagination?: AdminUsersResponse['pagination'] }>(
+    `/api/admin/users?${q.toString()}`
+  );
+  return {
+    data: res.data?.data ?? [],
+    pagination: res.data?.pagination,
+  };
+}
+
+export async function getAdminAnalytics(params: { from?: string; to?: string; period?: 'all' }): Promise<AdminAnalyticsData> {
+  const q = new URLSearchParams();
+  if (params.period === 'all') {
+    q.set('period', 'all');
+  } else {
+    if (params.from) q.set('from', params.from);
+    if (params.to) q.set('to', params.to);
+  }
+  const res = await apiClient.get<{ success: true; data: AdminAnalyticsData }>(
+    `/api/admin/analytics?${q.toString()}`
+  );
+  return (res.data?.data ?? {}) as AdminAnalyticsData;
+}
+
+export async function getAdminForecast(horizon: 1 | 7 | 14 | 30): Promise<AdminForecastData> {
+  const res = await apiClient.get<{ success: true; data: AdminForecastData }>(
+    `/api/admin/forecast?horizon=${horizon}`
+  );
+  return (res.data?.data ?? { historical: [], forecast: [], mape14d: null }) as AdminForecastData;
+}
+
+export async function downloadAdminExport(month: string): Promise<Blob> {
+  const res = await apiClient.get<Blob>(`/api/admin/export?month=${encodeURIComponent(month)}`, {
+    responseType: 'blob',
+  });
+  return res.data as unknown as Blob;
+}
+
+export type ExportPeriodParams = {
+  from: string;
+  to: string;
+  format: 'csv' | 'xlsx';
+  type: 'all' | 'active' | 'no_orders' | 'repeat';
+};
+
+export async function downloadAdminExportPeriod(params: ExportPeriodParams): Promise<Blob> {
+  const q = new URLSearchParams({
+    from: params.from,
+    to: params.to,
+    format: params.format,
+    type: params.type,
+  });
+  const res = await apiClient.get<Blob>(`/api/admin/export-period?${q.toString()}`, {
+    responseType: 'blob',
+  });
+  return res.data as unknown as Blob;
+}
+
+export async function downloadAdminExportUsersReport(format: 'csv' | 'xlsx'): Promise<Blob> {
+  const res = await apiClient.get<Blob>(`/api/admin/export/users-report?format=${format}`, {
+    responseType: 'blob',
+  });
+  return res.data as unknown as Blob;
+}
+
+export type UserReportRow = {
+  name: string;
+  phone: string;
+  telegram: string;
+  createdAt: string;
+  orderCount: number;
+  orderCountPaid: number;
+  totalSum: number;
+  totalPaid: number;
+};
+
+export async function getAdminExportUsersReportJson(): Promise<UserReportRow[]> {
+  const res = await apiClient.get<{ success: true; data: UserReportRow[] }>('/api/admin/export/users-report?format=json');
+  return res.data?.data ?? [];
+}
+

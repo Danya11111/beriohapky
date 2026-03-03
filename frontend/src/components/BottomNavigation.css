@@ -1,0 +1,82 @@
+.bottom-nav {
+  position: fixed;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  background-color: var(--bg-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--border-light);
+  padding: 6px 0 calc(6px + env(safe-area-inset-bottom)) 0;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  z-index: 1000;
+  box-shadow: var(--shadow-nav);
+}
+
+.bottom-nav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  width: 64px;
+  height: 48px;
+  background: none;
+  border: none;
+  padding: 0;
+  position: relative;
+}
+
+.bottom-nav__icon-wrapper {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  color: var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bottom-nav__item--active .bottom-nav__icon-wrapper {
+  transform: translateY(-2px);
+  color: var(--color-accent);
+}
+
+.bottom-nav__label {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  transition: color 0.3s ease;
+  opacity: 0.8;
+}
+
+.bottom-nav__item--active .bottom-nav__label {
+  font-weight: 600;
+  color: var(--color-accent);
+  opacity: 1;
+}
+
+/* Optional active dot indicator */
+.bottom-nav__item--active::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 18px;
+  width: 4px;
+  height: 4px;
+  background-color: var(--color-accent);
+  border-radius: 50%;
+  opacity: 0; /* Hidden for now, can be enabled for 'notification' style */
+}
+
+/* CHANGE: TGButton-style colors per tab (hover/press only) */
+.bottom-nav__item--primary.bottom-nav__item--active .bottom-nav__icon-wrapper,
+.bottom-nav__item--primary.bottom-nav__item--active .bottom-nav__label { --nav-accent: #2e7d32; color: #2e7d32; }
+.bottom-nav__item--blue.bottom-nav__item--active .bottom-nav__icon-wrapper,
+.bottom-nav__item--blue.bottom-nav__item--active .bottom-nav__label { --nav-accent: #1976d2; color: #1976d2; }
+.bottom-nav__item--gray.bottom-nav__item--active .bottom-nav__icon-wrapper,
+.bottom-nav__item--gray.bottom-nav__item--active .bottom-nav__label { --nav-accent: #616161; color: #616161; }
+.bottom-nav__item--orange.bottom-nav__item--active .bottom-nav__icon-wrapper,
+.bottom-nav__item--orange.bottom-nav__item--active .bottom-nav__label { --nav-accent: #e65100; color: #e65100; }
+.bottom-nav__item:active { transform: scale(0.97); transition: transform 0.1s ease; }
