@@ -9,8 +9,25 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout with retry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git init
+          git remote add origin "$repo_url"
+          for attempt in 1 2 3 4 5 6; do
+            echo "Fetch attempt ${attempt}/6"
+            if git fetch --depth=1 origin "${GITHUB_SHA}"; then
+              git checkout --force FETCH_HEAD
+              git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "Failed to fetch repository after retries"
+          exit 1
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -53,7 +70,17 @@ jobs:
           script: |
             set -e
             cd "${{ secrets.APP_DIR }}"
-            git fetch --all --prune
+            for attempt in 1 2 3 4 5 6; do
+              echo "Server fetch attempt ${attempt}/6"
+              if git fetch --all --prune; then
+                break
+              fi
+              if [ "${attempt}" -eq 6 ]; then
+                echo "Failed to fetch from origin after retries"
+                exit 1
+              fi
+              sleep $((attempt * 5))
+            done
             git reset --hard origin/main
             docker compose pull || true
             docker compose up -d --build
