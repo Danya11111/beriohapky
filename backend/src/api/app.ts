@@ -67,8 +67,9 @@ export function createApp(): Express {
         },
       },
       referrerPolicy: { policy: 'no-referrer' },
-      crossOriginResourcePolicy: { policy: 'same-origin' },
-      crossOriginOpenerPolicy: { policy: 'same-origin' },
+      // Telegram WebView compatibility: strict COOP/CORP can break embedded Mini App rendering.
+      crossOriginResourcePolicy: false,
+      crossOriginOpenerPolicy: false,
       // X-Frame-Options SAMEORIGIN breaks Telegram Mini App embedding.
       frameguard: false,
       hsts: config.nodeEnv === 'production',
