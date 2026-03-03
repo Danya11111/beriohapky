@@ -83,7 +83,7 @@ export default function AdminLayout() {
   const navItems = useMemo(
     () =>
       [
-        { to: '/admin', label: 'Дашборд', icon: '◧', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.dashboard },
+        { to: '/admin/dashboard', label: 'Дашборд', icon: '◧', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.dashboard },
         { to: '/admin/catalog', label: 'Каталог', icon: '✿', enabled: adminConfig?.access?.catalog !== false },
         { to: '/admin/users', label: 'Пользователи', icon: '◉', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.users },
         { to: '/admin/export', label: 'Экспорт', icon: '⇩', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.export },
@@ -116,7 +116,7 @@ export default function AdminLayout() {
       </div>
       <nav className="admin-nav-redesign" aria-label="Разделы админ-панели">
         {navItems.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to === '/admin'} className={({ isActive }) => `admin-nav-item ${isActive ? 'is-active' : ''}`}>
+          <NavLink key={item.to} to={item.to} end className={({ isActive }) => `admin-nav-item ${isActive ? 'is-active' : ''}`}>
             <span className="admin-nav-item-icon" aria-hidden>
               {item.icon}
             </span>

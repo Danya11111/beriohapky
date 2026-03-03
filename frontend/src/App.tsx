@@ -21,6 +21,7 @@ import AdminAccessGate from './pages/admin/AdminAccessGate';
 import { getMe } from './api/users.api';
 import { useWebVitals } from './hooks/useWebVitals';
 import { waitForInitData, getTelegramInitData } from './utils/initData';
+import { useAdminConfig } from './hooks/useAdminConfig';
 
 import './styles/index.css';
 
@@ -36,6 +37,39 @@ function InitialRedirect() {
     return <Navigate to="/checkout" replace />;
   }
   return <Navigate to="/catalog" replace />;
+}
+
+function AdminStartRedirect() {
+  const { config, loading } = useAdminConfig();
+  if (loading) {
+    return <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-secondary)' }}>Загрузка…</div>;
+  }
+
+  const hasCatalogAccess = config?.access?.catalog !== false;
+  const hasMainAccess = config?.access?.main === true;
+
+  if (hasMainAccess && config?.modules?.dashboard) {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
+  if (hasCatalogAccess) {
+    return <Navigate to="/admin/catalog" replace />;
+  }
+  if (hasMainAccess && config?.modules?.users) {
+    return <Navigate to="/admin/users" replace />;
+  }
+  if (hasMainAccess && config?.modules?.export) {
+    return <Navigate to="/admin/export" replace />;
+  }
+  if (hasMainAccess && config?.modules?.forecast) {
+    return <Navigate to="/admin/forecast" replace />;
+  }
+
+  return (
+    <div className="admin-card admin-module-locked">
+      <h2 className="admin-card-title">Нет доступных разделов</h2>
+      <p>Обратитесь к владельцу бота, чтобы выдать доступ к нужным функциям админ-панели.</p>
+    </div>
+  );
 }
 
 function getBootErrorInfo(err: unknown): { message: string; kind: 'auth' | 'network' | 'unknown' } {
@@ -417,7 +451,8 @@ function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/rules" element={<PrivacyPolicy />} />
         <Route path="/admin" element={<AdminLayout />}>
-          <Route index element={<AdminAccessGate requireAccess="main" moduleKey="dashboard"><AdminDashboard /></AdminAccessGate>} />
+          <Route index element={<AdminStartRedirect />} />
+          <Route path="dashboard" element={<AdminAccessGate requireAccess="main" moduleKey="dashboard"><AdminDashboard /></AdminAccessGate>} />
           <Route path="catalog" element={<AdminAccessGate requireAccess="catalog"><AdminCatalog /></AdminAccessGate>} />
           <Route path="users" element={<AdminAccessGate requireAccess="main" moduleKey="users"><AdminUsers /></AdminAccessGate>} />
           <Route path="marketing" element={<Navigate to="/admin" replace />} />
