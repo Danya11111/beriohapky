@@ -60,14 +60,17 @@ export function createApp(): Express {
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", 'data:', 'https:'],
           connectSrc: ["'self'"],
-          frameAncestors: ["'self'"],
+          // Telegram Mini App can be embedded in Telegram clients/web.
+          // Restrict to Telegram origins + own origin instead of same-origin only.
+          frameAncestors: ["'self'", 'https://telegram.org', 'https://*.telegram.org', 'https://web.telegram.org'],
           objectSrc: ["'none'"],
         },
       },
       referrerPolicy: { policy: 'no-referrer' },
       crossOriginResourcePolicy: { policy: 'same-origin' },
       crossOriginOpenerPolicy: { policy: 'same-origin' },
-      frameguard: { action: 'sameorigin' },
+      // X-Frame-Options SAMEORIGIN breaks Telegram Mini App embedding.
+      frameguard: false,
       hsts: config.nodeEnv === 'production',
     })
   );
