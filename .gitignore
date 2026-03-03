@@ -12,6 +12,10 @@ pnpm-debug.log*
 .env.production
 .env.test
 env.txt
+backend/.env
+frontend/.env
+frontend/.env.local
+frontend/.env.production
 
 # Build outputs
 dist/

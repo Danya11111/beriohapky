@@ -70,11 +70,23 @@ sudo certbot --nginx -d beriohapkybot.ru -d www.beriohapkybot.ru --redirect -m d
 ## 8) Проверка
 
 ```bash
-curl -I https://beriohapkybot.ru/health
+for i in {1..30}; do
+  code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/health || true)
+  if [ "$code" = "200" ]; then
+    echo "Backend healthy"
+    break
+  fi
+  echo "Waiting backend health... ($i/30, got $code)"
+  sleep 2
+done
+
+curl -sSI https://beriohapkybot.ru/ | sed -n '1,35p'
+curl -sS https://beriohapkybot.ru/health
 docker compose ps
 ```
 
-Если `/health` отвечает `200`, домен и деплой настроены корректно.
+Проверяйте заголовки/домен только после того, как локальный `http://127.0.0.1:3000/health` стал `200`.
+Если проверить слишком рано сразу после `docker compose up -d --build backend`, можно получить временный `502 Bad Gateway`.
 
 
 mkdir -p /root/.ssh

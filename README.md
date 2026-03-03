@@ -205,7 +205,12 @@ Telegram-бот с мини-приложением для автоматизац
    pm2 startup
    ```
 
-5. **Файл `.env`** должен лежать в папке `backend/` (скопируйте с локальной машины или создайте вручную). Обязательные переменные: `TELEGRAM_BOT_TOKEN`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `FLORIA_API_TOKEN`, в production — `API_URL`, `WEBAPP_URL`, `CORS_ORIGIN`.
+5. **Файл `.env`** должен лежать в папке `backend/`. Удобнее всего начать с шаблона:
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
+   Обязательные переменные: `TELEGRAM_BOT_TOKEN`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `PII_ENCRYPTION_KEY`, `PII_HASH_SALT`, а в production — `API_URL`, `WEBAPP_URL`, `CORS_ORIGIN`.
+   Не храните реальные секреты в git.
 
 **Важно:** не запускайте `npm run dev` из корня проекта (`/opt/TG_BOT_Chvetyk/TG_BOT_Chvetyk`) — там нет `package.json`. Всегда переходите в `backend/` или `frontend/`.
 
@@ -226,8 +231,8 @@ Telegram-бот с мини-приложением для автоматизац
 TG_BOT_Chvetyk/
 ├── backend/          # Backend API (Node.js + TypeScript + Express)
 ├── frontend/         # Mini App (React + TypeScript + Vite)
-├── docker compose.yml
-├── .env.example
+├── docker-compose.yml
+├── backend/.env.example
 └── README.md
 ```
 
