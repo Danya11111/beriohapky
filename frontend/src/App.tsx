@@ -385,7 +385,7 @@ function App() {
           setBoot({ status: 'error', message: info.message, kind: info.kind, rawError: err });
           return;
         }
-        // Один повтор при 401: подождать 2 с, снова подождать initData, затем getMe
+        // Один повтор при auth-ошибке: подождать 2 с, снова подождать initData, затем getMe
         setTimeout(() => {
           if (cancelled) return;
           void requireInitData(2500)
@@ -396,7 +396,13 @@ function App() {
             .catch((retryErr) => {
               if (!cancelled) {
                 const retryInfo = getBootErrorInfo(retryErr);
-                setBoot({ status: 'error', message: retryInfo.message, kind: retryInfo.kind, rawError: retryErr });
+                if (retryInfo.kind === 'auth') {
+                  // Fail-open for UI: allow opening catalog/profile even when Telegram initData is flaky.
+                  // Protected APIs remain guarded by backend auth anyway.
+                  setBoot({ status: 'ok', consentAccepted: true });
+                } else {
+                  setBoot({ status: 'error', message: retryInfo.message, kind: retryInfo.kind, rawError: retryErr });
+                }
               }
             });
         }, 2000);
