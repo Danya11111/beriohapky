@@ -47,7 +47,11 @@ jobs:
         working-directory: backend
 
       - name: Install frontend deps
-        run: npm ci
+        run: npm ci --include=optional
+        working-directory: frontend
+
+      - name: Ensure Rollup native binary (npm optional deps bug workaround)
+        run: npm install --no-save @rollup/rollup-linux-x64-gnu
         working-directory: frontend
 
       - name: Build frontend
