@@ -100,5 +100,6 @@ jobs:
             cd "${APP_DIR}"
             docker compose pull || true
             docker compose up -d --build
-            docker compose exec -T backend npm run migrate:prod || true
+            docker compose exec -T backend npm run migrate:prod
+            docker compose exec -T backend node -e "require('http').get('http://localhost:3000/health', r => { let d=''; r.on('data', c => d += c); r.on('end', () => { try { const j = JSON.parse(d); process.exit(j.database && j.redis ? 0 : 1); } catch { process.exit(1); } }); }).on('error', () => process.exit(1));"
             docker compose ps
