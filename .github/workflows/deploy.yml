@@ -30,9 +30,13 @@ jobs:
           done
           if [ "${fetched}" -eq 0 ]; then
             echo "Git fetch failed after retries, fallback to codeload tarball"
-            archive_url="https://codeload.github.com/${GITHUB_REPOSITORY}/tar.gz/${GITHUB_SHA}"
+            archive_url="https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}"
             tmp_dir="$(mktemp -d)"
-            curl -fL "${archive_url}" -o "${tmp_dir}/src.tar.gz"
+            curl -fsSL \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "${archive_url}" \
+              -o "${tmp_dir}/src.tar.gz"
             tar -xzf "${tmp_dir}/src.tar.gz" --strip-components=1 -C .
           fi
 
@@ -80,25 +84,20 @@ jobs:
           script_stop: true
           script: |
             set -e
-            cd "${{ secrets.APP_DIR }}"
-            fetched=0
-            for attempt in 1 2 3 4 5 6; do
-              echo "Server fetch attempt ${attempt}/6"
-              if git fetch --all --prune; then
-                fetched=1
-                break
-              fi
-              sleep $((attempt * 5))
-            done
-            if [ "${fetched}" -eq 1 ]; then
-              git reset --hard origin/main
-            else
-              echo "Git fetch failed, fallback to codeload archive"
-              archive_url="https://codeload.github.com/${{ github.repository }}/tar.gz/refs/heads/main"
-              tmp_dir="$(mktemp -d)"
-              curl -fL "${archive_url}" -o "${tmp_dir}/src.tar.gz"
-              tar -xzf "${tmp_dir}/src.tar.gz" --strip-components=1 -C "${{ secrets.APP_DIR }}"
-            fi
+            APP_DIR="${{ secrets.APP_DIR }}"
+            REPO="${{ github.repository }}"
+            REF="${{ github.sha }}"
+            GH_TOKEN="${{ github.token }}"
+            mkdir -p "${APP_DIR}"
+            tmp_dir="$(mktemp -d)"
+            archive_url="https://api.github.com/repos/${REPO}/tarball/${REF}"
+            curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "${archive_url}" \
+              -o "${tmp_dir}/src.tar.gz"
+            tar -xzf "${tmp_dir}/src.tar.gz" --strip-components=1 -C "${APP_DIR}"
+            cd "${APP_DIR}"
             docker compose pull || true
             docker compose up -d --build
             docker compose exec -T backend npm run migrate:prod || true
