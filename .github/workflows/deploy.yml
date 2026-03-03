@@ -17,17 +17,24 @@ jobs:
           repo_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git init
           git remote add origin "$repo_url"
+          fetched=0
           for attempt in 1 2 3 4 5 6; do
             echo "Fetch attempt ${attempt}/6"
             if git fetch --depth=1 origin "${GITHUB_SHA}"; then
               git checkout --force FETCH_HEAD
               git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
-              exit 0
+              fetched=1
+              break
             fi
             sleep $((attempt * 5))
           done
-          echo "Failed to fetch repository after retries"
-          exit 1
+          if [ "${fetched}" -eq 0 ]; then
+            echo "Git fetch failed after retries, fallback to codeload tarball"
+            archive_url="https://codeload.github.com/${GITHUB_REPOSITORY}/tar.gz/${GITHUB_SHA}"
+            tmp_dir="$(mktemp -d)"
+            curl -fL "${archive_url}" -o "${tmp_dir}/src.tar.gz"
+            tar -xzf "${tmp_dir}/src.tar.gz" --strip-components=1 -C .
+          fi
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -74,18 +81,24 @@ jobs:
           script: |
             set -e
             cd "${{ secrets.APP_DIR }}"
+            fetched=0
             for attempt in 1 2 3 4 5 6; do
               echo "Server fetch attempt ${attempt}/6"
               if git fetch --all --prune; then
+                fetched=1
                 break
-              fi
-              if [ "${attempt}" -eq 6 ]; then
-                echo "Failed to fetch from origin after retries"
-                exit 1
               fi
               sleep $((attempt * 5))
             done
-            git reset --hard origin/main
+            if [ "${fetched}" -eq 1 ]; then
+              git reset --hard origin/main
+            else
+              echo "Git fetch failed, fallback to codeload archive"
+              archive_url="https://codeload.github.com/${{ github.repository }}/tar.gz/refs/heads/main"
+              tmp_dir="$(mktemp -d)"
+              curl -fL "${archive_url}" -o "${tmp_dir}/src.tar.gz"
+              tar -xzf "${tmp_dir}/src.tar.gz" --strip-components=1 -C "${{ secrets.APP_DIR }}"
+            fi
             docker compose pull || true
             docker compose up -d --build
             docker compose exec -T backend npm run migrate:prod || true
