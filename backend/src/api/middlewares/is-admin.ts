@@ -27,27 +27,33 @@ export function isAdmin(req: Request, _res: Response, next: NextFunction): void 
   if (telegramId == null) {
     return next(new ForbiddenError('Admin access requires Telegram auth'));
   }
-  const entry = config.admin.roles.find((r) => String(telegramId) === String(r.id));
-  if (!entry) {
-    return next(new ForbiddenError('Access denied'));
-  }
 
   const idStr = String(telegramId);
+  const entry = config.admin.roles.find((r) => String(telegramId) === String(r.id));
   const hasCatalogAccess = config.admin.access.catalogTelegramIds.some((id) => String(id) === idStr);
   const hasMainAccess = config.admin.access.mainTelegramIds.some((id) => String(id) === idStr);
+  const hasLegacyAdmin = Boolean(entry);
+  if (!hasCatalogAccess && !hasMainAccess && !hasLegacyAdmin) {
+    return next(new ForbiddenError('Access denied'));
+  }
   (req as Request & { adminAccess: { catalog: boolean; main: boolean } }).adminAccess = {
-    catalog: hasCatalogAccess,
-    main: hasMainAccess,
+    // Backward compatibility: legacy admins keep full access.
+    catalog: hasCatalogAccess || hasLegacyAdmin,
+    main: hasMainAccess || hasLegacyAdmin,
   };
 
   const originalUrl = req.originalUrl || '';
   const isCatalogRoute = originalUrl.startsWith('/api/admin/catalog');
   const isConfigRoute = originalUrl.startsWith('/api/admin/config');
-  const hasRequiredAccess = isConfigRoute ? hasCatalogAccess || hasMainAccess : isCatalogRoute ? hasCatalogAccess : hasMainAccess;
+  const hasRequiredAccess = isConfigRoute
+    ? hasCatalogAccess || hasMainAccess || hasLegacyAdmin
+    : isCatalogRoute
+      ? hasCatalogAccess || hasLegacyAdmin
+      : hasMainAccess || hasLegacyAdmin;
   if (!hasRequiredAccess) {
     return next(new ForbiddenError('Access denied for this admin section'));
   }
 
-  (req as Request & { adminRole: AdminRole }).adminRole = entry.role;
+  (req as Request & { adminRole: AdminRole }).adminRole = entry?.role ?? 'owner';
   next();
 }

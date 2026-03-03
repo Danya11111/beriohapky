@@ -169,8 +169,12 @@ class UsersController {
     };
     const displayName = buildDisplayName(telegramUser, overrides, userRow.name);
 
-    // SECURITY: admin access restricted by telegram_id
-    const isAdmin = config.admin.telegramIds.some((id) => String(telegramUser.id) === String(id));
+    // SECURITY: admin access derived from both legacy and granular lists.
+    const idStr = String(telegramUser.id);
+    const isAdmin =
+      config.admin.telegramIds.some((id) => String(id) === idStr) ||
+      config.admin.access.catalogTelegramIds.some((id) => String(id) === idStr) ||
+      config.admin.access.mainTelegramIds.some((id) => String(id) === idStr);
 
     res.json(
       buildSuccessResponse({
