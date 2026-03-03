@@ -2,7 +2,6 @@
 
 Telegram-бот с мини-приложением для автоматизации оформления заказов с интеграцией системы учёта Posiflora.
 
-
 ## 📚 Документация
 
 - [**deploy/SETUP_DOMAIN_CICD.md**](deploy/SETUP_DOMAIN_CICD.md) — домен `beriohapkybot.ru`, SSL и автодеплой (GitHub Actions)
