@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, useNavigate, NavLink } from 'react-router-dom';
 import WebApp from '@twa-dev/sdk';
 import { getMe } from '../../api/users.api';
@@ -143,17 +143,13 @@ export default function AdminLayout() {
 
   const isDark = typeof WebApp !== 'undefined' && WebApp.colorScheme === 'dark';
 
-  const navItems = useMemo(
-    () =>
-      [
-        { to: '/admin/dashboard', label: 'Дашборд', icon: '◧', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.dashboard },
-        { to: '/admin/catalog', label: 'Каталог', icon: '✿', enabled: adminConfig?.access?.catalog !== false },
-        { to: '/admin/users', label: 'Пользователи', icon: '◉', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.users },
-        { to: '/admin/export', label: 'Экспорт', icon: '⇩', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.export },
-        { to: '/admin/forecast', label: 'Прогноз', icon: '⌁', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.forecast && adminConfig?.features?.forecast !== false },
-      ].filter((item) => item.enabled),
-    [adminConfig]
-  );
+  const navItems = [
+    { to: '/admin/dashboard', label: 'Дашборд', icon: '◧', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.dashboard },
+    { to: '/admin/catalog', label: 'Каталог', icon: '✿', enabled: adminConfig?.access?.catalog !== false },
+    { to: '/admin/users', label: 'Пользователи', icon: '◉', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.users },
+    { to: '/admin/export', label: 'Экспорт', icon: '⇩', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.export },
+    { to: '/admin/forecast', label: 'Прогноз', icon: '⌁', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.forecast && adminConfig?.features?.forecast !== false },
+  ].filter((item) => item.enabled);
 
   return (
     <div
