@@ -91,26 +91,53 @@ jobs:
             mkdir -p "${APP_DIR}"
             cd "${APP_DIR}"
             echo "==> Step 1: Git sync"
-            if [ ! -d .git ]; then
+            [ -f backend/.env ] && cp backend/.env /tmp/beriohapky_backend_env.bak || true
+
+            fetched=0
+            if [ -d .git ]; then
+              git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+              for attempt in 1 2 3 4 5 6; do
+                echo "Fetch attempt ${attempt}/6"
+                if git fetch --depth=1 origin "${REF}" 2>&1; then
+                  git checkout --force FETCH_HEAD
+                  git reset --hard "${REF}"
+                  fetched=1
+                  break
+                fi
+                sleep $((attempt * 5))
+              done
+            else
               git init
               git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
-            else
-              git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+              for attempt in 1 2 3 4 5 6; do
+                echo "Fetch attempt ${attempt}/6"
+                if git fetch --depth=1 origin "${REF}" 2>&1; then
+                  git checkout --force FETCH_HEAD
+                  git reset --hard "${REF}"
+                  fetched=1
+                  break
+                fi
+                sleep $((attempt * 5))
+              done
             fi
 
-            git fetch --depth=1 origin "${REF}" || { echo "Git fetch failed"; exit 1; }
-            git checkout --force FETCH_HEAD
-            git reset --hard "${REF}"
-            # Preserve server-only .env (backup/restore is more portable than git clean -e)
-            if [ -f backend/.env ]; then
-              cp backend/.env /tmp/beriohapky_backend_env.bak
+            if [ "${fetched}" -eq 0 ]; then
+              echo "Git fetch failed after retries, fallback to tarball"
+              tmpdir="$(mktemp -d)"
+              curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${REPO}/tarball/${REF}" -o "${tmpdir}/src.tar.gz"
+              cd ..
+              rm -rf "$(basename "${APP_DIR}")"
+              mkdir -p "${APP_DIR}"
+              tar -xzf "${tmpdir}/src.tar.gz" --strip-components=1 -C "${APP_DIR}"
+              cd "${APP_DIR}"
+              [ -f /tmp/beriohapky_backend_env.bak ] && mkdir -p backend && mv /tmp/beriohapky_backend_env.bak backend/.env
+            else
+              git clean -fdx
+              [ -f /tmp/beriohapky_backend_env.bak ] && mkdir -p backend && mv /tmp/beriohapky_backend_env.bak backend/.env
             fi
-            git clean -fdx
-            if [ -f /tmp/beriohapky_backend_env.bak ]; then
-              mkdir -p backend
-              mv /tmp/beriohapky_backend_env.bak backend/.env
-            fi
-            git remote set-url origin "https://github.com/${REPO}.git"
+
+            git remote set-url origin "https://github.com/${REPO}.git" 2>/dev/null || true
             echo "==> Step 2: Docker build and up"
             docker compose pull || true
             docker compose up -d --build --force-recreate --remove-orphans || { echo "Docker compose up failed"; exit 1; }
