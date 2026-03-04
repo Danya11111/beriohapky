@@ -81,7 +81,6 @@ async function sendWelcomeAndSupportToTelegramUser(telegramId: number, firstName
     if (isHttps || isLocalhost) {
       const inlineKeyboard = [
         [{ text: '🎁 Получить 500 бонусов', web_app: { url: profileUrl } }],
-        [{ text: '🌺 Открыть каталог', web_app: { url: config.telegram.webappUrl } }],
         ...(channelUrl ? [[{ text: '📢 Перейти в канал', url: channelUrl }]] : []),
       ];
       await bot.telegram.sendMessage(telegramId, welcomeMessage, {
@@ -193,8 +192,7 @@ class UsersController {
         bonus: {
           balance: loyalty.bonusBalance,
           totalSpent: loyalty.totalSpent,
-          tier: loyalty.tier,
-          cashbackPercent: loyalty.tier.cashbackPercent,
+          cashbackPercent: loyalty.cashbackPercent,
           welcomeBonus: loyalty.welcomeBonus,
           maxSpendPercent: loyalty.maxSpendPercent,
         },
@@ -415,8 +413,7 @@ class UsersController {
           bonus: {
             balance: Number(row?.bonus_balance ?? 0),
             totalSpent: loyalty.totalSpent,
-            tier: loyalty.tier,
-            cashbackPercent: loyalty.tier.cashbackPercent,
+            cashbackPercent: loyalty.cashbackPercent,
             welcomeBonus: loyalty.welcomeBonus,
             maxSpendPercent: loyalty.maxSpendPercent,
           },

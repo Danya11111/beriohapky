@@ -66,21 +66,18 @@ export function buildReplyMenuKeyboard(state: MenuState, webappBaseUrl: string):
   const profileUrl = base ? `${base}/profile` : '';
   const ordersUrl = base ? `${base}/profile?tab=orders` : '';
   const supportLabel = state.hasOpenSupport ? '💬 Поддержка (активна)' : '💬 Поддержка';
+  const bonusButton: ReplyKeyboardButton = { text: '🎁 Мои бонусы' };
+  const ordersButton: ReplyKeyboardButton = ordersUrl
+    ? { text: '📦 Мои заказы', web_app: { url: ordersUrl } }
+    : { text: '📦 Мои заказы' };
+  const supportButton: ReplyKeyboardButton = { text: supportLabel };
+  const profileButton: ReplyKeyboardButton = profileUrl
+    ? { text: '👤 Профиль', web_app: { url: profileUrl } }
+    : { text: '👤 Профиль' };
 
-  const rows: ReplyKeyboardButton[][] = [
-    [{ text: '🎁 Мои бонусы' }],
-    [
-      ...(ordersUrl
-        ? [{ text: '📦 Мои заказы', web_app: { url: ordersUrl } }]
-        : [{ text: '📦 Мои заказы' }]),
-    ],
-    [{ text: supportLabel }],
-    [
-      ...(profileUrl
-        ? [{ text: '👤 Профиль', web_app: { url: profileUrl } }]
-        : [{ text: '👤 Профиль' }]),
-    ],
+  // Compact 2x2 layout (same button names, different visual format).
+  return [
+    [bonusButton, ordersButton],
+    [supportButton, profileButton],
   ];
-
-  return rows;
 }

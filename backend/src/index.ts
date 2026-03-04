@@ -75,6 +75,28 @@ async function startServer(): Promise<void> {
       logger.warn('Failed to ensure products.cost_price schema guard', { schemaErr });
     }
 
+    try {
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS promocodes (
+          id SERIAL PRIMARY KEY,
+          code VARCHAR(64) NOT NULL UNIQUE,
+          description TEXT,
+          discount_type VARCHAR(20) NOT NULL DEFAULT 'percent',
+          discount_value DECIMAL(10, 2) NOT NULL,
+          min_order_sum DECIMAL(10, 2) NOT NULL DEFAULT 0,
+          usage_limit INTEGER,
+          usage_count INTEGER NOT NULL DEFAULT 0,
+          starts_at TIMESTAMPTZ,
+          ends_at TIMESTAMPTZ,
+          is_active BOOLEAN NOT NULL DEFAULT TRUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+    } catch (schemaErr) {
+      logger.warn('Failed to ensure promocodes schema guard', { schemaErr });
+    }
+
     // Запуск API сервера
     const app = createApp();
     const server = app.listen(config.port, '0.0.0.0', () => {

@@ -567,7 +567,7 @@ export async function handleCallback(ctx: Context): Promise<void> {
         // Начисляем кэшбэк только при подтверждении оплаты (confirm). При списании бонусов кэшбэк не начисляется (либо копить, либо тратить).
         if (action === 'confirm' && userId && telegramId && bonusAccruedExisting <= 0 && bonusUsed === 0) {
           const loyalty = await getLoyaltyInfoByTelegramId(telegramId);
-          const percent = Number(loyalty.tier.cashbackPercent || 0);
+          const percent = Number(loyalty.cashbackPercent || 0);
           const paidTotal = Number(orderDetails.total || 0);
           bonusAccrued = Math.max(0, Math.floor((paidTotal * percent) / 100));
           if (bonusAccrued > 0) {

@@ -150,6 +150,7 @@ export default function AdminLayout() {
     { to: '/admin/export', label: 'Экспорт', icon: '⇩', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.export },
     { to: '/admin/forecast', label: 'Прогноз', icon: '⌁', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.forecast && adminConfig?.features?.forecast !== false },
     { to: '/admin/marketing', label: 'Источники', icon: '🔗', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.marketing },
+    { to: '/admin/promocodes', label: 'Промокоды', icon: '🏷', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.promocodes },
   ].filter((item) => item.visible);
 
   return (

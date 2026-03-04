@@ -129,6 +129,9 @@ export const config = {
       get marketing(): boolean {
         return config.admin.dashboardEnabled;
       },
+      get promocodes(): boolean {
+        return config.admin.dashboardEnabled;
+      },
     },
     /** CHANGE: revenue alert — chat to send alerts (default: orders group). WoW/MoM drop % to trigger. */
     alertChatId: (() => {

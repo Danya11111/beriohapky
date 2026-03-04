@@ -5,16 +5,10 @@ import { logger } from '../utils/logger';
 import { normalizePhone } from '../utils/phone';
 import { decrypt, encrypt, piiSearchHash } from './crypto.service';
 
-export type LoyaltyTier = {
-  title: string;
-  cashbackPercent: number;
-  fromTotalSpent: number;
-};
-
 export type LoyaltyInfo = {
   bonusBalance: number;
   totalSpent: number;
-  tier: LoyaltyTier;
+  cashbackPercent: number;
   welcomeBonus: number;
   maxSpendPercent: number;
 };
@@ -39,37 +33,19 @@ export async function getWelcomeBonusClaimed(telegramId: number): Promise<boolea
 
 function getBonusSettings(): {
   welcomeBonus: number;
+  cashbackPercent: number;
   maxSpendPercent: number;
-  tiers: LoyaltyTier[];
 } {
   const raw: any = (customerData as any).bonuses || {};
   const welcomeBonus = Number(raw.welcomeBonus ?? 500);
-  const maxSpendPercent = Number(raw.maxSpendPercent ?? 10);
-  const tiers: LoyaltyTier[] = Array.isArray(raw.tiers) ? raw.tiers : [];
+  // Unified loyalty rules: fixed 5% cashback and max 10% spend.
+  const cashbackPercent = 5;
+  const maxSpendPercent = 10;
   return {
     welcomeBonus: Number.isFinite(welcomeBonus) ? welcomeBonus : 500,
-    maxSpendPercent: Number.isFinite(maxSpendPercent) ? maxSpendPercent : 10,
-    tiers: tiers
-      .map((t) => ({
-        title: String((t as any).title || 'Стандарт'),
-        cashbackPercent: Number((t as any).cashbackPercent ?? 5),
-        fromTotalSpent: Number((t as any).fromTotalSpent ?? 0),
-      }))
-      .filter((t) => Number.isFinite(t.cashbackPercent) && Number.isFinite(t.fromTotalSpent))
-      .sort((a, b) => a.fromTotalSpent - b.fromTotalSpent),
+    cashbackPercent,
+    maxSpendPercent,
   };
-}
-
-export function pickTier(totalSpent: number): LoyaltyTier {
-  const { tiers } = getBonusSettings();
-  const spent = Number.isFinite(totalSpent) ? totalSpent : 0;
-  let current: LoyaltyTier | null = null;
-  for (const tier of tiers) {
-    if (spent >= tier.fromTotalSpent) {
-      current = tier;
-    }
-  }
-  return current || { title: 'Стандарт', cashbackPercent: 5, fromTotalSpent: 0 };
 }
 
 function formatTelegramName(user: {
@@ -145,13 +121,12 @@ export async function getLoyaltyInfoByTelegramId(telegramId: number): Promise<Lo
   const bonusBalance = Number(userResult.rows[0]?.bonus_balance || 0);
 
   const totalSpent = userId ? await getUserTotalSpent(userId) : 0;
-  const tier = pickTier(totalSpent);
-  const { welcomeBonus, maxSpendPercent } = getBonusSettings();
+  const { welcomeBonus, maxSpendPercent, cashbackPercent } = getBonusSettings();
 
   return {
     bonusBalance: Number.isFinite(bonusBalance) ? bonusBalance : 0,
     totalSpent,
-    tier,
+    cashbackPercent,
     welcomeBonus,
     maxSpendPercent,
   };

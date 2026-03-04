@@ -18,6 +18,7 @@ import AdminUsers from './pages/admin/AdminUsers';
 import AdminExport from './pages/admin/AdminExport';
 import AdminForecast from './pages/admin/AdminForecast';
 import AdminMarketing from './pages/admin/AdminMarketing';
+import AdminPromocodes from './pages/admin/AdminPromocodes';
 import AdminAccessGate from './pages/admin/AdminAccessGate';
 import { getMe } from './api/users.api';
 import { useWebVitals } from './hooks/useWebVitals';
@@ -75,6 +76,9 @@ function AdminStartRedirect() {
   }
   if (hasMainAccess && config?.modules?.forecast) {
     return <Navigate to="/admin/forecast" replace />;
+  }
+  if (hasMainAccess && config?.modules?.promocodes) {
+    return <Navigate to="/admin/promocodes" replace />;
   }
   if (hasMainAccess) {
     return <Navigate to="/admin/marketing" replace />;
@@ -493,6 +497,7 @@ function App() {
           <Route path="catalog" element={<AdminAccessGate requireAccess="catalog"><AdminCatalog /></AdminAccessGate>} />
           <Route path="users" element={<AdminAccessGate requireAccess="main" moduleKey="users"><AdminUsers /></AdminAccessGate>} />
           <Route path="marketing" element={<AdminAccessGate requireAccess="main" moduleKey="marketing"><AdminMarketing /></AdminAccessGate>} />
+          <Route path="promocodes" element={<AdminAccessGate requireAccess="main" moduleKey="promocodes"><AdminPromocodes /></AdminAccessGate>} />
           <Route path="forecast" element={<AdminAccessGate requireAccess="main" moduleKey="forecast"><AdminForecast /></AdminAccessGate>} />
           <Route path="export" element={<AdminAccessGate requireAccess="main" moduleKey="export"><AdminExport /></AdminAccessGate>} />
         </Route>

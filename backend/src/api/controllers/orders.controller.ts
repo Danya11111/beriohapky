@@ -4,6 +4,7 @@
  * Discount is never taken from frontend — always re-validated on create.
  */
 import { Request, Response } from 'express';
+import { config } from '../../config';
 import { buildSuccessResponse } from '../utils/response';
 import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from '../../utils/errors';
 import { db } from '../../database/connection';
@@ -16,7 +17,7 @@ import { normalizePhone } from '../../utils/phone';
 import { validateDeliveryDateTime, getTodayMoscow } from '../../utils/delivery-time';
 import { calculateDeliveryContext } from '../../services/delivery-calculation.service';
 import { guardTestOrderCreate, guardTestOrderRollback } from '../../utils/test-order-guard';
-import { validatePromocode } from '../../services/promo.service';
+import { reservePromocodeUsage, validatePromocode } from '../../services/promo.service';
 import { decrypt, encrypt, piiSearchHash } from '../../services/crypto.service';
 
 /** Normalize delivery time for DB TIME column: "11:00-13:00" -> "11:00", "09:00" -> "09:00". */
@@ -353,7 +354,7 @@ class OrdersController {
       let promocodeDiscountType: string | null = null;
       let promocodeDiscountAmount: number = 0;
       let totalBeforePromo = subtotal + deliveryTotal - bonusUsed;
-      if (payload.promocode && String(payload.promocode).trim()) {
+      if (config.admin.modules.promocodes && payload.promocode && String(payload.promocode).trim()) {
         const promoResult = await validatePromocode(String(payload.promocode).trim(), {
           code: String(payload.promocode).trim(),
           subtotal,
@@ -486,6 +487,13 @@ class OrdersController {
            VALUES ($1, $2, 'used', $3, $4)`,
           [userId, order.id, bonusUsed, 'ORDER_BONUS_SPEND']
         );
+      }
+
+      if (promocodeCode) {
+        const reserved = await reservePromocodeUsage(client, promocodeCode);
+        if (!reserved) {
+          throw new ValidationError('Промокод больше недоступен. Обновите данные и попробуйте снова.');
+        }
       }
 
       for (const item of normalizedItems) {

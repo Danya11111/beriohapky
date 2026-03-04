@@ -32,7 +32,7 @@ class BonusController {
     res.json(
       buildSuccessResponse({
         maxToUse: Math.max(0, Math.floor(maxToUse)),
-        cashbackPercent: loyalty.tier.cashbackPercent,
+        cashbackPercent: loyalty.cashbackPercent,
       })
     );
   }
@@ -52,7 +52,7 @@ class BonusController {
           maxToUse: 0,
           hasPromoItems: false,
           subtotalRegular: 0,
-          cashbackPercent: loyalty.tier.cashbackPercent,
+          cashbackPercent: loyalty.cashbackPercent,
         })
       );
       return;
@@ -88,7 +88,7 @@ class BonusController {
         maxToUse,
         hasPromoItems,
         subtotalRegular,
-        cashbackPercent: loyalty.tier.cashbackPercent,
+        cashbackPercent: loyalty.cashbackPercent,
       })
     );
   }

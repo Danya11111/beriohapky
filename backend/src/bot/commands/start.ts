@@ -7,6 +7,8 @@ import { sendSupportMessageAndPinToUser } from '../support/support-pin';
 import { showMainMenuKeyboard } from './menu';
 import { clearSupportSession, setSupportPending } from '../support/support.service';
 
+const START_MESSAGE_INTERVAL_MS = 4000;
+
 const formatMessage = (lines: string[], placeholders: Record<string, string>) =>
   lines
     .map((line) =>
@@ -16,6 +18,8 @@ const formatMessage = (lines: string[], placeholders: Record<string, string>) =>
       )
     )
     .join('\n');
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function syncChatMenuButtonForUser(ctx: Context): Promise<void> {
   const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
@@ -49,7 +53,6 @@ async function sendWelcomeWithCatalog(ctx: Context, firstName: string): Promise<
   if (isHttps || isLocalhost) {
     const inlineKeyboard = [
       [{ text: '🎁 Получить 500 бонусов', web_app: { url: profileUrl } }],
-      [{ text: '🌺 Открыть каталог', web_app: { url: config.telegram.webappUrl } }],
       ...(channelUrl ? [[{ text: '📢 Перейти в канал', url: channelUrl }]] : []),
     ];
     await ctx.reply(welcomeMessage, {
@@ -57,8 +60,10 @@ async function sendWelcomeWithCatalog(ctx: Context, firstName: string): Promise<
     });
     const userId = ctx.from?.id;
     if (userId) {
-      void sendSupportMessageAndPinToUser(userId);
-      void showMainMenuKeyboard(ctx, userId);
+      await wait(START_MESSAGE_INTERVAL_MS);
+      await sendSupportMessageAndPinToUser(userId);
+      await wait(START_MESSAGE_INTERVAL_MS);
+      await showMainMenuKeyboard(ctx, userId);
     }
   } else {
     await ctx.reply(
@@ -71,7 +76,10 @@ async function sendWelcomeWithCatalog(ctx: Context, firstName: string): Promise<
       }
     );
     const userId = ctx.from?.id;
-    if (userId) void sendSupportMessageAndPinToUser(userId);
+    if (userId) {
+      await wait(START_MESSAGE_INTERVAL_MS);
+      await sendSupportMessageAndPinToUser(userId);
+    }
   }
 }
 
@@ -151,6 +159,7 @@ export async function handleStart(ctx: Context): Promise<void> {
         });
       }
       await ctx.reply(customerData.botMessages.supportPrompt);
+      await wait(START_MESSAGE_INTERVAL_MS);
       // Always (re)send & pin the "call manager" message so the user sees the button even after clearing chat.
       await sendSupportMessageAndPinToUser(user.id);
       return;

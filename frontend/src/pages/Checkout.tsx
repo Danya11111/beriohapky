@@ -126,6 +126,7 @@ export default function CheckoutPage() {
   const { config: customerConfig } = useCustomerConfig();
   const [deliveryContext, setDeliveryContext] = useState<DeliveryCalculateResponse | null>(null);
   const [deliveryContextLoading, setDeliveryContextLoading] = useState(false);
+  const promocodesEnabled = customerConfig?.promocodesEnabled !== false;
 
   // Загружаем сохраненные данные или используем значения по умолчанию
   const getInitialFormData = (): CheckoutFormData => {
@@ -381,6 +382,7 @@ export default function CheckoutPage() {
   ]);
 
   const handleApplyPromocode = useCallback(async () => {
+    if (!promocodesEnabled) return;
     const code = promocodeInput.trim();
     if (!code) {
       setPromocodeApplied(null);
@@ -448,7 +450,18 @@ export default function CheckoutPage() {
     } finally {
       setPromocodeApplying(false);
     }
-  }, [promocodeInput, formData, deliveryContext, saveFormData, getTotal]);
+  }, [promocodeInput, formData, deliveryContext, saveFormData, getTotal, promocodesEnabled]);
+
+  useEffect(() => {
+    if (promocodesEnabled) return;
+    if (promocodeInput || formData.promocode || promocodeApplied) {
+      setPromocodeInput('');
+      setPromocodeApplied(null);
+      const next = { ...formData, promocode: '' };
+      setFormData(next);
+      saveFormData(next);
+    }
+  }, [promocodesEnabled, promocodeInput, promocodeApplied, formData, saveFormData]);
 
   const handleCopyRequisite = useCallback(
     async (value: string, label: string) => {
@@ -927,6 +940,8 @@ export default function CheckoutPage() {
   const sbpPaymentUrlWithSum = customerConfig?.sbpQr?.paymentUrl
     ? `${customerConfig.sbpQr.paymentUrl}${customerConfig.sbpQr.paymentUrl.includes('?') ? '&' : '?'}sum=${Math.round(displayedTotal * 100)}`
     : '';
+  const yandexPayUrl = customerConfig?.yandexPayUrl || sbpPaymentUrlWithSum;
+  const alfaBankPayUrl = customerConfig?.alfaBankUrl || sbpPaymentUrlWithSum;
   const cardRequisitesDetails = customerConfig?.cardRequisites?.details ?? [];
   const requisitesMainLine = cardRequisitesDetails.find((line: string) => {
     const lower = line.toLowerCase();
@@ -1709,71 +1724,73 @@ export default function CheckoutPage() {
         />
       </div>
 
-      {/* Промокод */}
-      <div
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderRadius: '12px',
-          padding: '20px',
-          marginBottom: '16px',
-          border: '1px solid var(--border-light)',
-        }}
-      >
-        <h2 style={{ fontSize: '18px', marginBottom: '12px', fontWeight: '600', color: 'var(--text-primary)' }}>
-          Промокод
-        </h2>
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-          <input
-            type="text"
-            placeholder="Введите промокод"
-            value={promocodeInput}
-            onChange={(e) => setPromocodeInput(e.target.value.toUpperCase())}
-            disabled={isOrderLocked}
-            style={{
-              flex: 1,
-              padding: '10px 12px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-light)',
-              fontSize: '14px',
-              color: 'var(--text-primary)',
-              backgroundColor: 'var(--bg-main)',
-            }}
-          />
-          <button
-            type="button"
-            onClick={handleApplyPromocode}
-            disabled={promocodeApplying || isOrderLocked}
-            title="Применить промокод"
-            style={{
-              width: '44px',
-              minWidth: '44px',
-              padding: 0,
-              borderRadius: '8px',
-              border: 'none',
-              backgroundColor: promocodeApplying ? 'var(--bg-disabled)' : 'var(--color-accent)',
-              color: 'var(--text-on-accent)',
-              fontSize: '20px',
-              lineHeight: 1,
-              cursor: promocodeApplying || isOrderLocked ? 'not-allowed' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {promocodeApplying ? '…' : '✓'}
-          </button>
+      {/* Промокод (платная функция, зависит от ADMIN_DASH) */}
+      {promocodesEnabled && (
+        <div
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderRadius: '12px',
+            padding: '20px',
+            marginBottom: '16px',
+            border: '1px solid var(--border-light)',
+          }}
+        >
+          <h2 style={{ fontSize: '18px', marginBottom: '12px', fontWeight: '600', color: 'var(--text-primary)' }}>
+            Промокод
+          </h2>
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+            <input
+              type="text"
+              placeholder="Введите промокод"
+              value={promocodeInput}
+              onChange={(e) => setPromocodeInput(e.target.value.toUpperCase())}
+              disabled={isOrderLocked}
+              style={{
+                flex: 1,
+                padding: '10px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-light)',
+                fontSize: '14px',
+                color: 'var(--text-primary)',
+                backgroundColor: 'var(--bg-main)',
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleApplyPromocode}
+              disabled={promocodeApplying || isOrderLocked}
+              title="Применить промокод"
+              style={{
+                width: '44px',
+                minWidth: '44px',
+                padding: 0,
+                borderRadius: '8px',
+                border: 'none',
+                backgroundColor: promocodeApplying ? 'var(--bg-disabled)' : 'var(--color-accent)',
+                color: 'var(--text-on-accent)',
+                fontSize: '20px',
+                lineHeight: 1,
+                cursor: promocodeApplying || isOrderLocked ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {promocodeApplying ? '…' : '✓'}
+            </button>
+          </div>
+          {promocodeApplied?.success && promocodeApplied.discountAmount > 0 && (
+            <div style={{ fontSize: '14px', color: 'var(--color-accent)' }}>
+              Промокод применён: скидка −{promocodeApplied.discountAmount.toLocaleString('ru-RU')} ₽
+            </div>
+          )}
+          {promocodeApplied && !promocodeApplied.success && promocodeApplied.reason && (
+            <div style={{ fontSize: '13px', color: 'var(--text-error, #c0392b)' }}>
+              {promocodeApplied.reason}
+            </div>
+          )}
         </div>
-        {promocodeApplied?.success && promocodeApplied.discountAmount > 0 && (
-          <div style={{ fontSize: '14px', color: 'var(--color-accent)' }}>
-            Промокод применён: скидка −{promocodeApplied.discountAmount.toLocaleString('ru-RU')} ₽
-          </div>
-        )}
-        {promocodeApplied && !promocodeApplied.success && promocodeApplied.reason && (
-          <div style={{ fontSize: '13px', color: 'var(--text-error, #c0392b)' }}>
-            {promocodeApplied.reason}
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Бонусы */}
       {me && (
@@ -1793,7 +1810,7 @@ export default function CheckoutPage() {
             Баланс: <strong>{bonusBalance.toLocaleString('ru-RU')} ₽</strong>
           </div>
           <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-            Категория: <strong>{me.bonus.tier.title}</strong> · Кэшбек: <strong>{me.bonus.cashbackPercent}%</strong>
+            Кэшбек: <strong>{me.bonus.cashbackPercent}%</strong> · Списание до <strong>{me.bonus.maxSpendPercent}%</strong>
           </div>
 
           {maxBonusToUse > 0 ? (
@@ -1857,7 +1874,7 @@ export default function CheckoutPage() {
               <span>−{bonusesApplied.toLocaleString('ru-RU')} ₽</span>
             </div>
           )}
-          {promocodeDiscount > 0 && (
+          {promocodesEnabled && promocodeDiscount > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', color: 'var(--text-secondary)' }}>
               <span>Промокод{promocodeApplied?.code ? ` (${promocodeApplied.code})` : ''}</span>
               <span>−{promocodeDiscount.toLocaleString('ru-RU')} ₽</span>
@@ -2013,9 +2030,9 @@ export default function CheckoutPage() {
                 <div style={{ fontSize: '14px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
                   Оплатите заказ по ссылке ниже, затем загрузите чек об оплате.
                 </div>
-                {customerConfig?.yandexPayUrl && (
+                {yandexPayUrl && (
                   <a
-                    href={customerConfig.yandexPayUrl}
+                    href={yandexPayUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{
@@ -2137,9 +2154,9 @@ export default function CheckoutPage() {
                 <div style={{ fontSize: '14px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
                   Оплатите заказ по ссылке ниже, затем загрузите чек об оплате.
                 </div>
-                {customerConfig?.alfaBankUrl && (
+                {alfaBankPayUrl && (
                   <a
-                    href={customerConfig.alfaBankUrl}
+                    href={alfaBankPayUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{

@@ -2,7 +2,7 @@ import { ReactNode } from 'react';
 import { useAdminConfig } from '../../hooks/useAdminConfig';
 
 type ModuleKey = 'dashboard' | 'users' | 'export' | 'forecast';
-type PremiumModuleKey = ModuleKey | 'marketing';
+type PremiumModuleKey = ModuleKey | 'marketing' | 'promocodes';
 
 const moduleTitle: Record<PremiumModuleKey, string> = {
   dashboard: 'Дашборд',
@@ -10,6 +10,7 @@ const moduleTitle: Record<PremiumModuleKey, string> = {
   export: 'Экспорт',
   forecast: 'Прогноз',
   marketing: 'Источники',
+  promocodes: 'Промокоды',
 };
 
 const modulePromo: Record<PremiumModuleKey, string> = {
@@ -23,6 +24,8 @@ const modulePromo: Record<PremiumModuleKey, string> = {
     'Прогноз выручки и спроса, чтобы планировать закупки, рекламные бюджеты и персонал.',
   marketing:
     'Генерация рекламных ссылок по источникам (start-параметры) и атрибуция каналов в отчётах.',
+  promocodes:
+    'Создание и управление промокодами: активация, лимиты, даты действия и контроль применений.',
 };
 
 export default function AdminAccessGate({

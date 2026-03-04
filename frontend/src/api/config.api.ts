@@ -41,7 +41,6 @@ export interface CustomerConfigResponse {
     welcomeBonus?: number;
     defaultCashbackPercent?: number;
     maxSpendPercent?: number;
-    tiers?: Array<{ title: string; cashbackPercent: number; fromTotalSpent: number }>;
   };
   payments: {
     title: string;
@@ -61,6 +60,7 @@ export interface CustomerConfigResponse {
   };
   yandexPayUrl?: string;
   alfaBankUrl?: string;
+  promocodesEnabled?: boolean;
 }
 
 export async function getCustomerConfig(): Promise<CustomerConfigResponse> {

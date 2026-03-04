@@ -766,7 +766,7 @@ export default function ProfilePage() {
                 <span style={{ color: 'var(--text-secondary)', fontSize: '13px' }}> (1 бонус = 1 ₽)</span>
               </div>
               <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                Категория: <strong style={{ color: 'var(--text-primary)' }}>{me?.bonus?.tier?.title || '—'}</strong> · Кэшбек {Number(me?.bonus?.cashbackPercent ?? 0)}%
+                Кэшбек: <strong style={{ color: 'var(--text-primary)' }}>{Number(me?.bonus?.cashbackPercent ?? 5)}%</strong> · Списание до <strong style={{ color: 'var(--text-primary)' }}>{Number(me?.bonus?.maxSpendPercent ?? 10)}%</strong>
               </div>
               {me?.welcomeBonusClaimed === true && (
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '6px' }}>

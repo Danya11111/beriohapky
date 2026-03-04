@@ -120,6 +120,7 @@ export type AdminConfig = {
     export: boolean;
     forecast: boolean;
     marketing?: boolean;
+    promocodes?: boolean;
   };
   dashboardEnabled?: boolean;
   features: {
@@ -249,8 +250,64 @@ export type UserReportRow = {
   grossMarginPercent?: number;
 };
 
+export type AdminPromocode = {
+  id: number;
+  code: string;
+  description: string;
+  discountType: 'percent' | 'fixed';
+  discountValue: number;
+  minOrderSum: number;
+  usageLimit: number | null;
+  usageCount: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  isActive: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
 export async function getAdminExportUsersReportJson(): Promise<UserReportRow[]> {
   const res = await apiClient.get<{ success: true; data: UserReportRow[] }>('/api/admin/export/users-report?format=json');
   return res.data?.data ?? [];
+}
+
+export async function getAdminPromocodes(): Promise<AdminPromocode[]> {
+  const res = await apiClient.get<{ success: true; data: AdminPromocode[] }>('/api/admin/promocodes');
+  return res.data?.data ?? [];
+}
+
+export async function createAdminPromocode(payload: {
+  code: string;
+  description?: string;
+  discountType: 'percent' | 'fixed';
+  discountValue: number;
+  minOrderSum?: number;
+  usageLimit?: number | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  isActive?: boolean;
+}): Promise<void> {
+  await apiClient.post('/api/admin/promocodes', payload);
+}
+
+export async function updateAdminPromocode(
+  id: number,
+  payload: Partial<{
+    code: string;
+    description: string;
+    discountType: 'percent' | 'fixed';
+    discountValue: number;
+    minOrderSum: number;
+    usageLimit: number | null;
+    startsAt: string | null;
+    endsAt: string | null;
+    isActive: boolean;
+  }>
+): Promise<void> {
+  await apiClient.patch(`/api/admin/promocodes/${id}`, payload);
+}
+
+export async function deleteAdminPromocode(id: number): Promise<void> {
+  await apiClient.delete(`/api/admin/promocodes/${id}`);
 }
 

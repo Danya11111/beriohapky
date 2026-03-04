@@ -11,12 +11,6 @@ function shouldRetryGetMe(err: unknown): boolean {
   return true;
 }
 
-export type UserTier = {
-  title: string;
-  cashbackPercent: number;
-  fromTotalSpent: number;
-};
-
 export type UserMeResponse = {
   telegramId: number;
   username: string | null;
@@ -40,7 +34,6 @@ export type UserMeResponse = {
   bonus: {
     balance: number;
     totalSpent: number;
-    tier: UserTier;
     cashbackPercent: number;
     welcomeBonus: number;
     maxSpendPercent: number;
