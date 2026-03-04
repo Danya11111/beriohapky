@@ -208,7 +208,12 @@ export async function telegramAuthMiddleware(req: Request, _res: Response, next:
     }
 
     if (Object.prototype.hasOwnProperty.call(req, 'user')) {
-      return next(new UnauthorizedError('User already set'));
+      const existing = (req as Request & { user?: { id?: number } }).user;
+      if (existing && typeof existing.id === 'number') {
+        // Middleware can be mounted multiple times on nested admin routes.
+        // If user is already validated, treat as idempotent and continue.
+        return next();
+      }
     }
 
     Object.defineProperty(req, 'user', {
