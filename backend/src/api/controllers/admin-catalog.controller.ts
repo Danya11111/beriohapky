@@ -164,7 +164,7 @@ export const adminCatalogController = {
   },
 
   async createProduct(req: Request, res: Response): Promise<void> {
-    const { category_id, name, description, price, old_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
+    const { category_id, name, description, price, old_price, cost_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
     if (!name || price == null) throw new ValidationError('Name and price are required');
     if (!Array.isArray(images) || images.length === 0) throw new ValidationError('At least one image is required');
     const stockQuantity =
@@ -172,12 +172,20 @@ export const adminCatalogController = {
         ? null
         : Math.max(0, Math.floor(Number(stock_quantity)));
 
+    const costPrice =
+      cost_price == null || cost_price === ''
+        ? null
+        : Math.max(0, Number(cost_price));
+    if (costPrice != null && !Number.isFinite(costPrice)) {
+      throw new ValidationError('Cost price must be a valid number');
+    }
+
     const compositionRows = normalizeComposition(composition);
     const result = await db.query(
-      `INSERT INTO products (category_id, name, description, price, old_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      `INSERT INTO products (category_id, name, description, price, old_price, cost_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
       [
-        category_id || null, name, description || null, price, old_price || null,
+        category_id || null, name, description || null, price, old_price || null, costPrice,
         JSON.stringify(images || []), in_stock ?? true, is_hit ?? false, sort_order || 0, is_active ?? true,
         JSON.stringify(compositionRows),
         stockQuantity,
@@ -188,7 +196,17 @@ export const adminCatalogController = {
 
   async updateProduct(req: Request, res: Response): Promise<void> {
     const id = parseInt(req.params.id, 10);
-    const { category_id, name, description, price, old_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
+    const { category_id, name, description, price, old_price, cost_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
+    const hasCostPrice = cost_price !== undefined;
+    const costPrice =
+      cost_price === undefined
+        ? undefined
+        : cost_price == null || cost_price === ''
+          ? null
+          : Math.max(0, Number(cost_price));
+    if (costPrice !== undefined && costPrice != null && !Number.isFinite(costPrice)) {
+      throw new ValidationError('Cost price must be a valid number');
+    }
     const compositionRows = composition === undefined ? null : normalizeComposition(composition);
     const hasStockQuantity = stock_quantity !== undefined;
     const stockQuantity =
@@ -209,17 +227,20 @@ export const adminCatalogController = {
            description = $3,
            price = COALESCE($4, price),
            old_price = $5,
-           images = COALESCE($6, images),
-           in_stock = COALESCE($7, in_stock),
-           is_hit = COALESCE($8, is_hit),
-           sort_order = COALESCE($9, sort_order),
-           is_active = COALESCE($10, is_active),
-           composition = COALESCE($11, composition),
-           stock_quantity = CASE WHEN $12 THEN $13 ELSE stock_quantity END,
+           cost_price = CASE WHEN $6 THEN $7 ELSE cost_price END,
+           images = COALESCE($8, images),
+           in_stock = COALESCE($9, in_stock),
+           is_hit = COALESCE($10, is_hit),
+           sort_order = COALESCE($11, sort_order),
+           is_active = COALESCE($12, is_active),
+           composition = COALESCE($13, composition),
+           stock_quantity = CASE WHEN $14 THEN $15 ELSE stock_quantity END,
            updated_at = NOW()
-       WHERE id = $14 RETURNING *`,
+       WHERE id = $16 RETURNING *`,
       [
         category_id, name, description, price, old_price,
+        hasCostPrice,
+        costPrice,
         imagesPayload, in_stock, is_hit, sort_order, is_active,
         compositionRows ? JSON.stringify(compositionRows) : null,
         hasStockQuantity,

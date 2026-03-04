@@ -489,6 +489,25 @@ export default function AdminDashboard() {
             tooltip="Сумма оплаченных заказов за выбранный период"
           />
           <MetricCard
+            label="Себестоимость"
+            value={Number(m.cogs) || 0}
+            format={(v) => `${Number(v).toLocaleString('ru-RU')} ₽`}
+            tooltip="Сумма себестоимости товаров в оплаченных заказах за период."
+          />
+          <MetricCard
+            label="Валовая прибыль"
+            value={Number(m.grossProfit) || 0}
+            comparison={comparison?.grossProfitPercent != null ? Number(comparison.grossProfitPercent) : null}
+            format={(v) => `${Number(v).toLocaleString('ru-RU')} ₽`}
+            tooltip="Выручка минус себестоимость товаров (без учёта расходов на рекламу и операционных издержек)."
+          />
+          <MetricCard
+            label="Маржинальность"
+            value={Number(m.grossMarginPercent) || 0}
+            format={(v) => `${Number(v).toFixed(1)}%`}
+            tooltip="Валовая прибыль / выручка * 100."
+          />
+          <MetricCard
             label="Оплаченных заказов"
             value={Number(m.orderCount) || 0}
             comparison={comparison?.orderCountPercent != null ? Number(comparison.orderCountPercent) : null}

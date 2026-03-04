@@ -22,25 +22,13 @@ Telegram-бот с мини-приложением для автоматизац
 - 🔔 Уведомления пользователям и менеджерам
 - ℹ️ Раздел "О нас"
 
-## 💳 Платные модули админки
+## 💳 Платный блок админки
 
-Разделы `Дашборд`, `Пользователи`, `Экспорт`, `Прогноз` можно включать отдельно как платные функции.
+Доступ в админку проверяется только по `ADMIN_TELEGRAM_IDS`.
+Включение платного функционала (`Дашборд`, `Пользователи`, `Экспорт`, `Прогноз`, `Источники`) управляется одной переменной:
 
-Для включения в `backend/.env`:
-
-- `ADMIN_MODULE_DASHBOARD=true`
-- `ADMIN_MODULE_USERS=true`
-- `ADMIN_MODULE_EXPORT=true`
-- `ADMIN_MODULE_FORECAST=true`
-
-Если флаг не указан (или `false`) — раздел скрывается в интерфейсе и API этого раздела возвращает `403`.
-
-Отдельно можно разграничить доступ админов по Telegram ID:
-
-- `ADMIN_ACCESS_CATALOG_TELEGRAM_IDS=111,222` — доступ только к разделу каталога (товары/категории)
-- `ADMIN_ACCESS_MAIN_TELEGRAM_IDS=111` — доступ к дашборду и остальным admin-разделам
-
-Обе переменные задаются списком ID через запятую.
+- `ADMIN_DASH=true` — полный функционал
+- `ADMIN_DASH=false` — показываются промо-заглушки с описанием возможностей
 
 ## 🚀 Быстрый старт
 
@@ -209,7 +197,7 @@ Telegram-бот с мини-приложением для автоматизац
    cp backend/.env.example backend/.env
    ```
    Обязательные переменные: `TELEGRAM_BOT_TOKEN`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `PII_ENCRYPTION_KEY`, `PII_HASH_SALT`, а в production — `API_URL`, `WEBAPP_URL`, `CORS_ORIGIN`.
-   Для полной админ-панели проверьте, что заданы `ADMIN_ACCESS_MAIN_TELEGRAM_IDS` и включены нужные модули `ADMIN_MODULE_*` (например `ADMIN_MODULE_DASHBOARD=true`, `ADMIN_MODULE_USERS=true`, `ADMIN_MODULE_EXPORT=true`).
+   Для админки достаточно двух параметров: `ADMIN_TELEGRAM_IDS` и `ADMIN_DASH=true|false` (`false` показывает промо-описания вместо функционала Dashboard/Users/Export/Forecast/Источники).
    Не храните реальные секреты в git.
 
 **Важно:** не запускайте `npm run dev` из корня проекта (`/opt/TG_BOT_Chvetyk/TG_BOT_Chvetyk`) — там нет `package.json`. Всегда переходите в `backend/` или `frontend/`.

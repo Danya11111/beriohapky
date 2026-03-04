@@ -17,6 +17,9 @@ export type PeriodRange = { from: string; to: string } | null;
 export interface PeriodMetrics {
   newUsers: number;
   revenue: number;
+  cogs: number;
+  grossProfit: number;
+  grossMarginPercent: number;
   orderCount: number;
   activeClients: number;
   revenuePerDayAvg: number;
@@ -45,12 +48,24 @@ export async function getPeriodMetrics(from: string | null, to: string | null): 
   const r = await db.query<{
     new_users: string;
     revenue: string;
+    cogs: string;
     order_count: string;
     active_clients: string;
   }>(
     `SELECT
        (SELECT COUNT(*) FROM users WHERE created_at::date >= $1::date AND created_at::date <= $2::date) AS new_users,
        (SELECT COALESCE(SUM(total), 0) FROM orders WHERE created_at::date >= $1::date AND created_at::date <= $2::date${PAID_ORDERS_FILTER}) AS revenue,
+       (SELECT COALESCE(SUM(COALESCE(p.cost_price, 0) * oi.quantity), 0)
+          FROM order_items oi
+          JOIN orders o ON o.id = oi.order_id
+          LEFT JOIN products p ON p.id = oi.product_id
+         WHERE o.created_at::date >= $1::date
+           AND o.created_at::date <= $2::date
+           AND o.created_at <= NOW()
+           AND o.total >= 0
+           AND o.status IS NOT NULL
+           AND (o.payment_status IN ('confirmed', 'paid') OR o.status IN ('completed', 'delivered', 'shipped', 'in_delivery', 'ready'))
+       ) AS cogs,
        (SELECT COUNT(*) FROM orders WHERE created_at::date >= $1::date AND created_at::date <= $2::date${PAID_ORDERS_FILTER}) AS order_count,
        (SELECT COUNT(DISTINCT user_id) FROM orders WHERE user_id IS NOT NULL AND created_at::date >= $1::date AND created_at::date <= $2::date${PAID_ORDERS_FILTER}) AS active_clients`,
     [fromDate, toDate]
@@ -58,9 +73,15 @@ export async function getPeriodMetrics(from: string | null, to: string | null): 
   const row = r.rows[0];
   if (!row) return null;
   const revenue = parseFloat(row.revenue ?? '0') || 0;
+  const cogs = parseFloat(row.cogs ?? '0') || 0;
+  const grossProfit = revenue - cogs;
+  const grossMarginPercent = revenue > 0 ? (grossProfit / revenue) * 100 : 0;
   return {
     newUsers: parseInt(row.new_users ?? '0', 10),
     revenue,
+    cogs,
+    grossProfit,
+    grossMarginPercent,
     orderCount: parseInt(row.order_count ?? '0', 10),
     activeClients: parseInt(row.active_clients ?? '0', 10),
     revenuePerDayAvg: daysInPeriod > 0 ? revenue / daysInPeriod : 0,

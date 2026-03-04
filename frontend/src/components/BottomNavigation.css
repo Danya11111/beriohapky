@@ -32,23 +32,25 @@
 
 .bottom-nav__icon-wrapper {
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  color: var(--text-tertiary);
+  color: var(--color-accent);
   display: flex;
   align-items: center;
   justify-content: center;
+  opacity: 0.72;
 }
 
 .bottom-nav__item--active .bottom-nav__icon-wrapper {
   transform: translateY(-2px);
   color: var(--color-accent);
+  opacity: 1;
 }
 
 .bottom-nav__label {
   font-size: 10px;
   font-weight: 500;
-  color: var(--text-tertiary);
+  color: var(--color-accent);
   transition: color 0.3s ease;
-  opacity: 0.8;
+  opacity: 0.72;
 }
 
 .bottom-nav__item--active .bottom-nav__label {
@@ -70,13 +72,4 @@
   opacity: 0; /* Hidden for now, can be enabled for 'notification' style */
 }
 
-/* CHANGE: TGButton-style colors per tab (hover/press only) */
-.bottom-nav__item--primary.bottom-nav__item--active .bottom-nav__icon-wrapper,
-.bottom-nav__item--primary.bottom-nav__item--active .bottom-nav__label { --nav-accent: #2e7d32; color: #2e7d32; }
-.bottom-nav__item--blue.bottom-nav__item--active .bottom-nav__icon-wrapper,
-.bottom-nav__item--blue.bottom-nav__item--active .bottom-nav__label { --nav-accent: #1976d2; color: #1976d2; }
-.bottom-nav__item--gray.bottom-nav__item--active .bottom-nav__icon-wrapper,
-.bottom-nav__item--gray.bottom-nav__item--active .bottom-nav__label { --nav-accent: #616161; color: #616161; }
-.bottom-nav__item--orange.bottom-nav__item--active .bottom-nav__icon-wrapper,
-.bottom-nav__item--orange.bottom-nav__item--active .bottom-nav__label { --nav-accent: #e65100; color: #e65100; }
 .bottom-nav__item:active { transform: scale(0.97); transition: transform 0.1s ease; }

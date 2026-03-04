@@ -896,6 +896,11 @@
   border-color: transparent;
 }
 
+.admin-nav-item.is-locked {
+  opacity: 0.75;
+  border-style: dashed;
+}
+
 .admin-nav-item.is-active .admin-nav-item-icon {
   background: rgba(255, 255, 255, 0.22);
 }
@@ -974,6 +979,25 @@
   display: grid;
   grid-template-columns: 1.4fr 120px auto;
   gap: 8px;
+}
+
+.admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.admin-table-wrap .admin-table {
+  min-width: 760px;
+}
+
+@media (max-width: 560px) {
+  .admin-composition-row {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-upload-preview-list {
+    grid-template-columns: repeat(2, minmax(110px, 1fr));
+  }
 }
 
 .admin-module-locked {

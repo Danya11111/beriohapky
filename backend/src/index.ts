@@ -2,6 +2,7 @@ import { createApp } from './api/app';
 import { config } from './config';
 import { logger } from './utils/logger';
 import { testConnection } from './database/connection';
+import { db } from './database/connection';
 import { runMigrations } from './database/migrate';
 import { startBot } from './bot/bot';
 import { startSupportAutoCloseScheduler } from './bot/support/support.autoclose';
@@ -51,6 +52,27 @@ async function startServer(): Promise<void> {
         logger.error('Migration failed:', error);
         // Не завершаем процесс, возможно миграции уже применены
       }
+    }
+
+    // Backward-compatible runtime guard:
+    // some production envs run with RUN_MIGRATIONS=false, so ensure required admin columns exist.
+    try {
+      await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price DECIMAL(10,2)`);
+      await db.query(`
+        DO $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint WHERE conname = 'check_products_cost_price_non_negative'
+          ) THEN
+            ALTER TABLE products
+            ADD CONSTRAINT check_products_cost_price_non_negative
+            CHECK (cost_price IS NULL OR cost_price >= 0);
+          END IF;
+        END
+        $$;
+      `);
+    } catch (schemaErr) {
+      logger.warn('Failed to ensure products.cost_price schema guard', { schemaErr });
     }
 
     // Запуск API сервера

@@ -22,8 +22,8 @@ export default function HomePage() {
     <div className="container" style={{ paddingTop: '20px' }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
         <img
-          src="/brand-logo.png"
-          alt={config?.brand?.displayName || 'Flowers Studio'}
+          src="/logo.jpg"
+          alt={config?.brand?.displayName || 'Бери Охапку'}
           style={{ width: '160px', maxWidth: '70%' }}
         />
         <h1 style={{ margin: 0, textAlign: 'center' }}>

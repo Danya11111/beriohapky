@@ -2,12 +2,27 @@ import { ReactNode } from 'react';
 import { useAdminConfig } from '../../hooks/useAdminConfig';
 
 type ModuleKey = 'dashboard' | 'users' | 'export' | 'forecast';
+type PremiumModuleKey = ModuleKey | 'marketing';
 
-const moduleTitle: Record<ModuleKey, string> = {
+const moduleTitle: Record<PremiumModuleKey, string> = {
   dashboard: 'Дашборд',
   users: 'Пользователи',
   export: 'Экспорт',
   forecast: 'Прогноз',
+  marketing: 'Источники',
+};
+
+const modulePromo: Record<PremiumModuleKey, string> = {
+  dashboard:
+    'Финансовая аналитика: выручка, прибыль, маржа, конверсии, retention и динамика по периодам.',
+  users:
+    'Сегментация и поиск клиентов, история активности, источники привлечения и работа с базой.',
+  export:
+    'Экспорт клиентской и финансовой отчётности в CSV/XLSX для рекламы, бухгалтерии и CRM.',
+  forecast:
+    'Прогноз выручки и спроса, чтобы планировать закупки, рекламные бюджеты и персонал.',
+  marketing:
+    'Генерация рекламных ссылок по источникам (start-параметры) и атрибуция каналов в отчётах.',
 };
 
 export default function AdminAccessGate({
@@ -15,7 +30,7 @@ export default function AdminAccessGate({
   requireAccess,
   children,
 }: {
-  moduleKey?: ModuleKey;
+  moduleKey?: PremiumModuleKey;
   requireAccess?: 'catalog' | 'main';
   children: ReactNode;
 }) {
@@ -56,8 +71,11 @@ export default function AdminAccessGate({
       <div className="admin-card admin-module-locked">
         <h2 className="admin-card-title">Модуль недоступен</h2>
         <p>
-          Раздел <strong>{moduleTitle[moduleKey]}</strong> отключен. Включите модуль в переменных окружения
-          бэкенда (`ADMIN_MODULE_*`) после оплаты тарифа.
+          Раздел <strong>{moduleTitle[moduleKey]}</strong> отключен.
+        </p>
+        <p>{modulePromo[moduleKey]}</p>
+        <p>
+          Для включения активируйте платный пакет и выставьте `ADMIN_DASH=true` в `backend/.env`.
         </p>
       </div>
     );

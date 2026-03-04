@@ -3,14 +3,6 @@ import { customerData } from './customer-data';
 
 dotenv.config();
 
-function parseCommaSeparatedIds(raw: string | undefined | null): string[] {
-  if (!raw) return [];
-  return raw
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-}
-
 function toInt(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const num = typeof value === 'number' ? value : Number(value);
@@ -65,38 +57,30 @@ export const config = {
   // SECURITY: admin access restricted by telegram_id. Internal admin panel (Mini App /admin).
   // CHANGE: roles for future scaling — owner (full), manager (no XLSX export), viewer (read-only). Default single owner.
   admin: {
-    /** Parsed as "id" or "id:role". role in owner|manager|viewer; default owner. */
+    get dashboardEnabled(): boolean {
+      const raw = process.env.ADMIN_DASH ?? process.env.Admin_dash;
+      if (raw == null) return true;
+      return String(raw).toLowerCase() === 'true';
+    },
+    /** Simple admin list by telegram id. */
     get roles(): Array<{ id: string; role: 'owner' | 'manager' | 'viewer' }> {
-      const raw = process.env.ADMIN_TELEGRAM_IDS || process.env.ADMIN_ROLES || '67460775';
-      type AdminRole = 'owner' | 'manager' | 'viewer';
-      return raw.split(',').map((s): { id: string; role: AdminRole } => {
-        const t = s.trim();
-        const [id, roleRaw] = t.includes(':') ? t.split(':').map((x) => x.trim()) : [t, 'owner'];
-        const role: AdminRole = roleRaw === 'manager' || roleRaw === 'viewer' ? roleRaw : 'owner';
-        return { id, role };
-      }).filter((r) => r.id.length > 0);
+      const raw = process.env.ADMIN_TELEGRAM_IDS || '67460775';
+      return raw
+        .split(',')
+        .map((s) => s.trim())
+        .filter((id) => id.length > 0)
+        .map((id) => ({ id, role: 'owner' as const }));
     },
     /** Backward compat: flat list of telegram ids allowed to access admin. */
     get telegramIds(): string[] {
       return config.admin.roles.map((r) => r.id);
     },
-    // Access lists for admin sections (comma-separated Telegram IDs in .env)
-    // - ADMIN_ACCESS_CATALOG_TELEGRAM_IDS: who can open /api/admin/catalog and Catalog tab
-    // - ADMIN_ACCESS_MAIN_TELEGRAM_IDS: who can open /api/admin/* (dashboard/users/export/forecast)
     access: {
       get catalogTelegramIds(): string[] {
-        const raw = process.env.ADMIN_ACCESS_CATALOG_TELEGRAM_IDS;
-        // IMPORTANT: empty string means "no access for anyone".
-        // Fallback to common ADMIN_TELEGRAM_IDS only when variable is absent.
-        if (raw === undefined) return config.admin.telegramIds;
-        return parseCommaSeparatedIds(raw);
+        return config.admin.telegramIds;
       },
       get mainTelegramIds(): string[] {
-        const raw = process.env.ADMIN_ACCESS_MAIN_TELEGRAM_IDS;
-        // IMPORTANT: empty string means "no access for anyone".
-        // Fallback to common ADMIN_TELEGRAM_IDS only when variable is absent.
-        if (raw === undefined) return config.admin.telegramIds;
-        return parseCommaSeparatedIds(raw);
+        return config.admin.telegramIds;
       },
     },
     // CHANGE: feature flags for admin UI blocks (cohorts, funnel, retention30, top10, avgInterval, exportXlsx, forecast)
@@ -111,10 +95,21 @@ export const config = {
     },
     // Paid modules for admin UI sections. Disabled by default until activated.
     modules: {
-      dashboard: process.env.ADMIN_MODULE_DASHBOARD === 'true',
-      users: process.env.ADMIN_MODULE_USERS === 'true',
-      export: process.env.ADMIN_MODULE_EXPORT === 'true',
-      forecast: process.env.ADMIN_MODULE_FORECAST === 'true',
+      get dashboard(): boolean {
+        return config.admin.dashboardEnabled;
+      },
+      get users(): boolean {
+        return config.admin.dashboardEnabled;
+      },
+      get export(): boolean {
+        return config.admin.dashboardEnabled;
+      },
+      get forecast(): boolean {
+        return config.admin.dashboardEnabled;
+      },
+      get marketing(): boolean {
+        return config.admin.dashboardEnabled;
+      },
     },
     /** CHANGE: revenue alert — chat to send alerts (default: orders group). WoW/MoM drop % to trigger. */
     alertChatId: (() => {

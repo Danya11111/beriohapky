@@ -9,6 +9,7 @@ export interface Product {
   description?: string;
   price: number;
   old_price?: number;
+  cost_price?: number;
   currency: string;
   category_id?: number;
   category_name?: string;
@@ -132,7 +133,7 @@ export class ProductService {
     const orderSql = orderByClause(sort, 'p');
 
     const dataResult = await db.query(
-      `SELECT p.id, p.name, p.description, p.price, p.old_price, p.images, p.composition, p.stock_quantity, p.in_stock, p.is_hit, p.sort_order, p.is_active, p.created_at, p.updated_at,
+      `SELECT p.id, p.name, p.description, p.price, p.old_price, p.cost_price, p.images, p.composition, p.stock_quantity, p.in_stock, p.is_hit, p.sort_order, p.is_active, p.created_at, p.updated_at,
               c.name AS category_name, c.id AS category_id
        FROM products p
        LEFT JOIN categories c ON p.category_id = c.id
@@ -148,6 +149,7 @@ export class ProductService {
       description: row.description ?? undefined,
       price: parseFloat(row.price),
       old_price: row.old_price != null ? parseFloat(row.old_price) : undefined,
+      cost_price: row.cost_price != null ? parseFloat(row.cost_price) : undefined,
       currency: 'RUB',
       category_id: row.category_id ?? undefined,
       category_name: row.category_name ?? undefined,
@@ -175,7 +177,7 @@ export class ProductService {
 
   async getProductById(id: number): Promise<Product> {
     const result = await db.query(
-      `SELECT p.id, p.name, p.description, p.price, p.old_price, p.images, p.composition, p.stock_quantity, p.in_stock, p.is_hit, p.sort_order, p.is_active, p.created_at, p.updated_at,
+      `SELECT p.id, p.name, p.description, p.price, p.old_price, p.cost_price, p.images, p.composition, p.stock_quantity, p.in_stock, p.is_hit, p.sort_order, p.is_active, p.created_at, p.updated_at,
               c.name AS category_name, c.id AS category_id
        FROM products p
        LEFT JOIN categories c ON p.category_id = c.id
@@ -193,6 +195,7 @@ export class ProductService {
       description: row.description ?? undefined,
       price: parseFloat(row.price),
       old_price: row.old_price != null ? parseFloat(row.old_price) : undefined,
+      cost_price: row.cost_price != null ? parseFloat(row.cost_price) : undefined,
       currency: 'RUB',
       category_id: row.category_id ?? undefined,
       category_name: row.category_name ?? undefined,

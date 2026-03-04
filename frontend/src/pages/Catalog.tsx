@@ -164,7 +164,7 @@ export default function CatalogPage() {
       <div className="catalog-header">
         <div className="catalog-brand">
           <img
-            src="/brand-logo.png"
+            src="/logo.jpg"
             alt={config?.brand?.displayName || 'Бери Охапку'}
             className="catalog-brand__logo"
           />

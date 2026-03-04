@@ -202,6 +202,7 @@ export const adminController = {
       buildSuccessResponse({
         features: config.admin.features,
         modules: config.admin.modules,
+        dashboardEnabled: config.admin.dashboardEnabled,
         access,
         role,
         trafficLinks: (customerData as any).trafficSources
@@ -311,6 +312,9 @@ export const adminController = {
 
     const periodMetrics = await getPeriodMetrics(fromDate, toDate);
     const totalRevenue = periodMetrics?.revenue ?? 0;
+    const cogs = periodMetrics?.cogs ?? 0;
+    const grossProfit = periodMetrics?.grossProfit ?? 0;
+    const grossMarginPercent = periodMetrics?.grossMarginPercent ?? 0;
     const orderCount = periodMetrics?.orderCount ?? 0;
     const activeClientsPeriod = periodMetrics?.activeClients ?? 0;
     const avgCheck = orderCount > 0 ? totalRevenue / orderCount : 0;
@@ -474,6 +478,10 @@ export const adminController = {
             newUsersPercent: ((periodMetrics.newUsers - previousMetrics.newUsers) / Math.max(1, previousMetrics.newUsers)) * 100,
             revenuePercent: ((periodMetrics.revenue - previousMetrics.revenue) / previousMetrics.revenue) * 100,
             orderCountPercent: ((periodMetrics.orderCount - previousMetrics.orderCount) / Math.max(1, previousMetrics.orderCount)) * 100,
+            grossProfitPercent:
+              previousMetrics.grossProfit !== 0
+                ? ((periodMetrics.grossProfit - previousMetrics.grossProfit) / Math.abs(previousMetrics.grossProfit)) * 100
+                : 0,
           }
         : null;
 
@@ -485,6 +493,9 @@ export const adminController = {
           newUsers30Days: new30,
           newUsersPeriod: newPeriod,
           totalRevenue,
+          cogs,
+          grossProfit,
+          grossMarginPercent,
           avgCheck,
           conversion: conversionToOrder,
           conversionToOrder,

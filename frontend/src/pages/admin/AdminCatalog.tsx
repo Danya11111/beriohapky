@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { isAxiosError } from 'axios';
 import apiClient from '../../api/client';
 import { uploadAdminProductImage } from '../../api/admin.api';
 import { resolveImageUrl } from '../../utils/image';
@@ -21,6 +22,7 @@ type Product = {
   description?: string;
   price: number;
   old_price?: number;
+  cost_price?: number;
   images: string[];
   composition?: Array<{ name: string; quantity: number }>;
   stock_quantity?: number;
@@ -31,6 +33,51 @@ type Product = {
   category_name?: string;
 };
 type ProductDraft = Omit<Partial<Product>, 'category_id'> & { category_id?: number | '__new__' | 'all' };
+
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (isAxiosError(error)) {
+    const msg = (error.response?.data as { error?: { message?: string } } | undefined)?.error?.message;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+  }
+  if (error instanceof Error && error.message.trim()) return error.message;
+  return fallback;
+}
+
+async function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error ?? new Error('read-failed'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareImageForUpload(file: File): Promise<{ dataBase64: string; contentType: string }> {
+  const MAX_SIDE = 1600;
+  const jpegQuality = 0.82;
+  const dataUrl = await fileToDataUrl(file);
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Не удалось прочитать изображение. Попробуйте JPG/PNG/WEBP.'));
+    image.src = dataUrl;
+  });
+
+  const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+  const width = Math.max(1, Math.round(img.width * scale));
+  const height = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Не удалось подготовить изображение.');
+  ctx.drawImage(img, 0, 0, width, height);
+  const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+  const encoded = canvas.toDataURL(outputType, outputType === 'image/jpeg' ? jpegQuality : undefined);
+  const dataBase64 = encoded.includes(',') ? encoded.split(',')[1] : '';
+  if (!dataBase64) throw new Error('Не удалось преобразовать изображение.');
+  return { dataBase64, contentType: outputType };
+}
 
 const emptyCompositionRow = { name: '', quantity: 1 };
 
@@ -99,7 +146,7 @@ export default function AdminCatalog() {
       fetchCategories();
       fetchProducts();
     } catch (e) {
-      alert('Ошибка при сохранении категории');
+      alert(getApiErrorMessage(e, 'Ошибка при сохранении категории'));
     }
   };
 
@@ -109,7 +156,7 @@ export default function AdminCatalog() {
       await apiClient.delete(`/api/admin/catalog/categories/${id}`);
       fetchCategories();
     } catch (e) {
-      alert('Ошибка при удалении');
+      alert(getApiErrorMessage(e, 'Ошибка при удалении'));
     }
   };
 
@@ -156,6 +203,10 @@ export default function AdminCatalog() {
       const payload = {
         ...editingProduct,
         category_id: categoryId ?? null,
+        cost_price:
+          editingProduct.cost_price == null || Number.isNaN(Number(editingProduct.cost_price))
+            ? null
+            : Number(editingProduct.cost_price),
       };
       if (editingProduct.id) {
         await apiClient.put(`/api/admin/catalog/products/${editingProduct.id}`, payload);
@@ -166,7 +217,7 @@ export default function AdminCatalog() {
       setNewCategoryNameForProduct('');
       fetchProducts();
     } catch (e) {
-      alert('Ошибка при сохранении товара');
+      alert(getApiErrorMessage(e, 'Ошибка при сохранении товара'));
     }
   };
 
@@ -176,7 +227,7 @@ export default function AdminCatalog() {
       await apiClient.delete(`/api/admin/catalog/products/${id}`);
       fetchProducts();
     } catch (e) {
-      alert('Ошибка при удалении');
+      alert(getApiErrorMessage(e, 'Ошибка при удалении'));
     }
   };
 
@@ -188,21 +239,11 @@ export default function AdminCatalog() {
       const uploadedUrls: string[] = [];
       for (const file of files) {
         if (!file.type.startsWith('image/')) continue;
-        const dataBase64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const content = String(reader.result || '');
-            const base64 = content.includes(',') ? content.split(',')[1] : '';
-            if (!base64) reject(new Error('empty-base64'));
-            else resolve(base64);
-          };
-          reader.onerror = () => reject(reader.error ?? new Error('read-failed'));
-          reader.readAsDataURL(file);
-        });
+        const prepared = await prepareImageForUpload(file);
         const url = await uploadAdminProductImage({
           fileName: file.name,
-          contentType: file.type || 'image/jpeg',
-          dataBase64,
+          contentType: prepared.contentType,
+          dataBase64: prepared.dataBase64,
         });
         uploadedUrls.push(url);
       }
@@ -215,7 +256,7 @@ export default function AdminCatalog() {
         images: [...(editingProduct.images || []), ...uploadedUrls],
       });
     } catch (err) {
-      alert('Не удалось загрузить изображение');
+      alert(getApiErrorMessage(err, 'Не удалось загрузить изображение'));
     } finally {
       setUploadingImage(false);
       e.target.value = '';
@@ -410,7 +451,7 @@ export default function AdminCatalog() {
             </form>
           )}
 
-          <div className="admin-table-container">
+          <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
                 <tr>
@@ -492,8 +533,8 @@ export default function AdminCatalog() {
                   onChange={e => setEditingProduct({...editingProduct, description: e.target.value})}
                 />
               </label>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <label className="admin-field" style={{ flex: 1 }}>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <label className="admin-field" style={{ flex: 1, minWidth: 160 }}>
                   <span className="admin-field-label">Текущая цена, ₽</span>
                   <input
                     className="admin-input"
@@ -503,13 +544,24 @@ export default function AdminCatalog() {
                     required
                   />
                 </label>
-                <label className="admin-field" style={{ flex: 1 }}>
+                <label className="admin-field" style={{ flex: 1, minWidth: 160 }}>
                   <span className="admin-field-label">Старая цена, ₽ (опционально)</span>
                   <input
                     className="admin-input"
                     type="number"
                     value={editingProduct.old_price || ''}
                     onChange={e => setEditingProduct({...editingProduct, old_price: parseFloat(e.target.value)})}
+                  />
+                </label>
+                <label className="admin-field" style={{ flex: 1, minWidth: 160 }}>
+                  <span className="admin-field-label">Себестоимость, ₽</span>
+                  <input
+                    className="admin-input"
+                    type="number"
+                    min={0}
+                    value={editingProduct.cost_price ?? ''}
+                    onChange={e => setEditingProduct({...editingProduct, cost_price: e.target.value ? parseFloat(e.target.value) : undefined})}
+                    placeholder="Опционально"
                   />
                 </label>
               </div>
@@ -709,7 +761,7 @@ export default function AdminCatalog() {
           )}
 
           {loading ? <p>Загрузка...</p> : (
-            <div className="admin-table-container">
+            <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -719,6 +771,7 @@ export default function AdminCatalog() {
                     <th>Категория</th>
                     <th>Состав</th>
                     <th>Цена</th>
+                    <th>Себестоимость</th>
                     <th>Статус</th>
                     <th>Действия</th>
                   </tr>
@@ -734,6 +787,7 @@ export default function AdminCatalog() {
                       <td>{p.category_name || '-'}</td>
                       <td>{Array.isArray(p.composition) ? p.composition.map((line) => `${line.name} - ${line.quantity}`).join(', ') : '-'}</td>
                       <td>{p.price} ₽</td>
+                      <td>{p.cost_price != null ? `${p.cost_price} ₽` : '—'}</td>
                       <td>
                         {p.is_active ? '✅' : '❌'} {p.in_stock ? '📦' : '🚫'} {p.is_hit ? '🔥' : ''}
                       </td>

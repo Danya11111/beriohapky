@@ -35,6 +35,9 @@ export type AdminMetrics = {
   newUsers30Days: number;
   newUsersPeriod: number;
   totalRevenue: number;
+  cogs?: number;
+  grossProfit?: number;
+  grossMarginPercent?: number;
   avgCheck: number;
   conversion: number;
   conversionToOrder?: number;
@@ -53,6 +56,7 @@ export type AdminComparison = {
   newUsersPercent: number;
   revenuePercent: number;
   orderCountPercent: number;
+  grossProfitPercent?: number;
 } | null;
 
 export type AdminChartPoint = { date: string; count: number };
@@ -105,7 +109,9 @@ export type AdminConfig = {
     users: boolean;
     export: boolean;
     forecast: boolean;
+    marketing?: boolean;
   };
+  dashboardEnabled?: boolean;
   features: {
     cohorts: boolean;
     funnel: boolean;
@@ -129,7 +135,7 @@ export type AdminForecastData = {
 
 export async function getAdminConfig(): Promise<AdminConfig> {
   const res = await apiClient.get<{ success: true; data: AdminConfig }>('/api/admin/config');
-  return (res.data?.data ?? { features: {}, role: 'owner' }) as AdminConfig;
+  return (res.data?.data ?? { features: {}, role: 'owner', dashboardEnabled: true }) as AdminConfig;
 }
 
 export async function uploadAdminProductImage(payload: {

@@ -72,7 +72,7 @@ export default function AboutPage() {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
           <img
-            src="/brand-logo.png"
+            src="/logo.jpg"
             alt={config?.brand?.displayName || 'Бери Охапку'}
             style={{
               width: '48px',

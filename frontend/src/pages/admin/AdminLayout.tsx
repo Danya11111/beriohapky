@@ -144,12 +144,13 @@ export default function AdminLayout() {
   const isDark = typeof WebApp !== 'undefined' && WebApp.colorScheme === 'dark';
 
   const navItems = [
-    { to: '/admin/dashboard', label: 'Дашборд', icon: '◧', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.dashboard },
-    { to: '/admin/catalog', label: 'Каталог', icon: '✿', enabled: adminConfig?.access?.catalog !== false },
-    { to: '/admin/users', label: 'Пользователи', icon: '◉', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.users },
-    { to: '/admin/export', label: 'Экспорт', icon: '⇩', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.export },
-    { to: '/admin/forecast', label: 'Прогноз', icon: '⌁', enabled: !!adminConfig?.access?.main && !!adminConfig?.modules?.forecast && adminConfig?.features?.forecast !== false },
-  ].filter((item) => item.enabled);
+    { to: '/admin/dashboard', label: 'Дашборд', icon: '◧', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.dashboard },
+    { to: '/admin/catalog', label: 'Каталог', icon: '✿', visible: adminConfig?.access?.catalog !== false, enabled: true },
+    { to: '/admin/users', label: 'Пользователи', icon: '◉', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.users },
+    { to: '/admin/export', label: 'Экспорт', icon: '⇩', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.export },
+    { to: '/admin/forecast', label: 'Прогноз', icon: '⌁', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.forecast && adminConfig?.features?.forecast !== false },
+    { to: '/admin/marketing', label: 'Источники', icon: '🔗', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.marketing },
+  ].filter((item) => item.visible);
 
   return (
     <div
@@ -175,7 +176,12 @@ export default function AdminLayout() {
       </div>
       <nav className="admin-nav-redesign" aria-label="Разделы админ-панели">
         {navItems.map((item) => (
-          <NavLink key={item.to} to={item.to} end className={({ isActive }) => `admin-nav-item ${isActive ? 'is-active' : ''}`}>
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end
+            className={({ isActive }) => `admin-nav-item ${isActive ? 'is-active' : ''} ${item.enabled ? '' : 'is-locked'}`}
+          >
             <span className="admin-nav-item-icon" aria-hidden>
               {item.icon}
             </span>
