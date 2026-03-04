@@ -79,6 +79,12 @@ Telegram-бот с мини-приложением для автоматизац
    docker compose exec backend npm run seed
    ```
 
+   **Очистка БД от тестовых данных** (заказы, пользователи, корзины — каталог остаётся):
+
+   ```bash
+   docker compose exec backend npm run db:clean-test
+   ```
+
 4. **Проверка работы**
 
    - Backend API Health Check: http://localhost:3000/health

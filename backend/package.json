@@ -16,6 +16,7 @@
     "migrate": "node scripts/migrate-runner.js",
     "db:reset": "node scripts/run-reset-db.js",
     "db:reset-bonuses": "node scripts/run-reset-bonuses.js",
+    "db:clean-test": "tsx src/scripts/clean-test-data.ts",
     "migrate:dev": "tsx src/database/migrate.ts",
     "migrate:prod": "node dist/database/migrate.js",
     "migrate:sql": "psql -h $DB_HOST -U $DB_USER -d $DB_NAME -f src/database/migrations/001_initial_schema.sql",
