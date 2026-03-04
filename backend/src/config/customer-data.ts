@@ -108,9 +108,9 @@ export const customerData = {
     note: 'После оплаты пришлите чек, пожалуйста.',
   },
 
-  // Используется: frontend/Checkout
-  yandexPayUrl: 'https://pay.yandex.ru/', // placeholder
-  alfaBankUrl: 'https://alfabank.ru/', // placeholder
+  // Используется: frontend/Checkout. Пустые = fallback на sbpQr.paymentUrl (ссылку СБП с суммой)
+  yandexPayUrl: '',
+  alfaBankUrl: '',
 
   // Используется: frontend/Checkout — ссылка открывает страницу с QR (NSPK СБП). К сумме подставляется &sum= в копейках.
   sbpQr: {
