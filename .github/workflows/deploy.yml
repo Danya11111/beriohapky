@@ -90,7 +90,7 @@ jobs:
             GH_TOKEN="${{ github.token }}"
             mkdir -p "${APP_DIR}"
             cd "${APP_DIR}"
-
+            echo "==> Step 1: Git sync"
             if [ ! -d .git ]; then
               git init
               git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
@@ -98,17 +98,33 @@ jobs:
               git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
             fi
 
-            git fetch --depth=1 origin "${REF}"
+            git fetch --depth=1 origin "${REF}" || { echo "Git fetch failed"; exit 1; }
             git checkout --force FETCH_HEAD
             git reset --hard "${REF}"
-            # Ensure removed files are also removed, while preserving server-only env file.
-            git clean -fdx -e backend/.env
-            # Drop tokenized remote URL from local git config.
+            # Preserve server-only .env (backup/restore is more portable than git clean -e)
+            if [ -f backend/.env ]; then
+              cp backend/.env /tmp/beriohapky_backend_env.bak
+            fi
+            git clean -fdx
+            if [ -f /tmp/beriohapky_backend_env.bak ]; then
+              mkdir -p backend
+              mv /tmp/beriohapky_backend_env.bak backend/.env
+            fi
             git remote set-url origin "https://github.com/${REPO}.git"
-
+            echo "==> Step 2: Docker build and up"
             docker compose pull || true
-            docker compose up -d --build --force-recreate --remove-orphans
-            docker compose exec -T backend npm run migrate:prod
-            docker compose exec -T backend node -e "require('http').get('http://localhost:3000/health', r => { let d=''; r.on('data', c => d += c); r.on('end', () => { try { const j = JSON.parse(d); process.exit(j.database && j.redis ? 0 : 1); } catch { process.exit(1); } }); }).on('error', () => process.exit(1));"
+            docker compose up -d --build --force-recreate --remove-orphans || { echo "Docker compose up failed"; exit 1; }
+            echo "==> Step 3: Migrations"
+            sleep 5
+            docker compose exec -T backend npm run migrate:prod || { echo "Migrations failed"; exit 1; }
+            echo "==> Step 4: Health check (retry up to 60s)"
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+              if docker compose exec -T backend node -e "require('http').get('http://localhost:3000/health', r => { let d=''; r.on('data', c => d += c); r.on('end', () => { try { const j = JSON.parse(d); process.exit(j.database && j.redis ? 0 : 1); } catch { process.exit(1); } }); }).on('error', () => process.exit(1));"; then
+                echo "Health check OK"
+                break
+              fi
+              if [ "$i" -eq 30 ]; then echo "Health check failed after 60s"; exit 1; fi
+              sleep 2
+            done
             echo "Deployed commit: ${REF}"
             docker compose ps
