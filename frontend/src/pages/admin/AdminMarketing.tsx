@@ -71,24 +71,9 @@ export default function AdminMarketing() {
       .finally(() => setLoading(false));
   }, [periodParams]);
 
-  if (loading && !data) {
-    return <div style={{ color: 'var(--text-secondary)' }}>Загрузка…</div>;
-  }
-  if (error) {
-    return <div className="admin-error">{error}</div>;
-  }
-
-  const marketing = data?.marketing;
-  if (!marketing) {
-    return <div style={{ color: 'var(--text-secondary)' }}>Нет данных. All marketing metrics calculated server-side.</div>;
-  }
-
-  const cohort = marketing.cohortAnalysis ?? [];
-  const funnel = marketing.funnel ?? [];
-  const noOrdersPercent = marketing.clientsWithoutOrdersPercent ?? 0;
-  const cac = marketing.cacPlaceholder;
+  const marketing = data?.marketing ?? null;
   const trafficLinks = config?.trafficLinks ?? [];
-  const sourcePerformance = marketing.sourcePerformance ?? [];
+  const sourcePerformance = marketing?.sourcePerformance ?? [];
 
   const sourcePerfMap = useMemo(() => {
     const m = new Map<string, AdminSourcePerformance>();
@@ -130,6 +115,21 @@ export default function AdminMarketing() {
       setTimeout(() => setCopiedId(null), 1500);
     }
   }, []);
+
+  if (loading && !data) {
+    return <div style={{ color: 'var(--text-secondary)' }}>Загрузка…</div>;
+  }
+  if (error) {
+    return <div className="admin-error">{error}</div>;
+  }
+  if (!marketing) {
+    return <div style={{ color: 'var(--text-secondary)' }}>Нет данных. All marketing metrics calculated server-side.</div>;
+  }
+
+  const cohort = marketing.cohortAnalysis ?? [];
+  const funnel = marketing.funnel ?? [];
+  const noOrdersPercent = marketing.clientsWithoutOrdersPercent ?? 0;
+  const cac = marketing.cacPlaceholder;
 
   const handleGenerate = () => {
     const normalized = sourceInput
