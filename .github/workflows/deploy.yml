@@ -91,6 +91,7 @@ jobs:
             mkdir -p "${APP_DIR}"
             cd "${APP_DIR}"
             echo "==> Step 1: Git sync"
+            set +e
             [ -f backend/.env ] && cp backend/.env /tmp/beriohapky_backend_env.bak || true
 
             fetched=0
@@ -138,6 +139,7 @@ jobs:
             fi
 
             git remote set-url origin "https://github.com/${REPO}.git" 2>/dev/null || true
+            set -e
             echo "==> Step 2: Docker build and up"
             docker compose pull || true
             docker compose up -d --build --force-recreate --remove-orphans || { echo "Docker compose up failed"; exit 1; }
