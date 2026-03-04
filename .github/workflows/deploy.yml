@@ -99,8 +99,8 @@ jobs:
               for attempt in 1 2 3 4 5 6; do
                 echo "Fetch attempt ${attempt}/6"
                 if git fetch --depth=1 origin "${REF}" 2>&1; then
-                  git checkout --force FETCH_HEAD
-                  git reset --hard "${REF}"
+                  git checkout --force FETCH_HEAD || true
+                  git reset --hard "${REF}" || true
                   fetched=1
                   break
                 fi
@@ -112,8 +112,8 @@ jobs:
               for attempt in 1 2 3 4 5 6; do
                 echo "Fetch attempt ${attempt}/6"
                 if git fetch --depth=1 origin "${REF}" 2>&1; then
-                  git checkout --force FETCH_HEAD
-                  git reset --hard "${REF}"
+                  git checkout --force FETCH_HEAD || true
+                  git reset --hard "${REF}" || true
                   fetched=1
                   break
                 fi
