@@ -30,7 +30,7 @@ async function syncChatMenuButtonForUser(ctx: Context): Promise<void> {
       chat_id: chatId,
       menu_button: {
         type: 'web_app',
-        text: 'Открыть приложение',
+        text: 'Каталог',
         web_app: { url: webappUrl },
       },
     });

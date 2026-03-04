@@ -19,7 +19,7 @@ async function syncTelegramMiniAppUrl(botInstance: Telegraf): Promise<void> {
     await (botInstance.telegram as any).callApi('setChatMenuButton', {
       menu_button: {
         type: 'web_app',
-        text: 'Открыть приложение',
+        text: 'Каталог',
         web_app: { url: webappUrl },
       },
     });
