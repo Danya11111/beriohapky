@@ -1381,54 +1381,11 @@ export default function ProfilePage() {
                 }
                 try {
                   setSupportRequestLoading(true);
-
-                  // Most reliable path: send data via Telegram (works even when VPN blocks our API).
-                  // Bot will respond in chat with support instructions.
-                  let sendDataTriggered = false;
-                  const payload = JSON.stringify({ type: 'support' });
+                  await requestSupport();
                   try {
-                    // @twa-dev/sdk: WebApp.sendData(payload) sends web_app_data to the bot.
-                    const sendData = (WebApp as any).sendData as ((data: string) => void) | undefined;
-                    if (typeof sendData === 'function') {
-                      sendData(payload);
-                      sendDataTriggered = true;
-                    }
+                    WebApp.showAlert('Запрос отправлен. Напишите сообщение в чат бота, менеджер ответит вам там же.');
                   } catch {
-                    // Fallback to API request
-                  }
-
-                  try {
-                    // Fallback path: ask backend to send prompt in the same bot chat.
-                    // We do this even if sendData exists, because on some clients/scenarios sendData may be flaky.
-                    await requestSupport();
-                    try {
-                      WebApp.showAlert('Запрос отправлен. Напишите сообщение в чат бота, менеджер ответит вам там же.');
-                    } catch {
-                      // ignore
-                    }
-                    const botUsername = config?.brand?.botName?.replace('@', '').trim();
-                    if (botUsername && typeof (WebApp as any).openTelegramLink === 'function') {
-                      (WebApp as any).openTelegramLink(`https://t.me/${botUsername}`);
-                    }
-                  } catch (apiErr) {
-                    // If sendData was triggered, Telegram may still deliver the prompt even if our API failed.
-                    // Close Mini App so user returns to the same bot chat and can see the prompt.
-                    if (sendDataTriggered) {
-                      try {
-                        WebApp.showAlert(
-                          'Мы отправили запрос в поддержку.\n\n' +
-                            'Если сообщение в чат с ботом не пришло, откройте чат и нажмите «Start», затем попробуйте снова.'
-                        );
-                      } catch {
-                        // ignore
-                      }
-                      const botUsername = config?.brand?.botName?.replace('@', '').trim();
-                      if (botUsername && typeof (WebApp as any).openTelegramLink === 'function') {
-                        (WebApp as any).openTelegramLink(`https://t.me/${botUsername}`);
-                      }
-                      return;
-                    }
-                    throw apiErr;
+                    // ignore
                   }
                 } catch (e) {
                   console.error('Failed to request support:', e);

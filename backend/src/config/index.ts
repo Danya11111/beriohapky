@@ -10,6 +10,14 @@ function toInt(value: unknown): number | null {
   return num;
 }
 
+function normalizeUrl(value: string | undefined | null): string {
+  return String(value ?? '').trim().replace(/\/+$/, '');
+}
+
+function isNgrokUrl(value: string): boolean {
+  return /ngrok/i.test(value);
+}
+
 const requiredInProduction = [
   'DB_HOST',
   'DB_PORT',
@@ -46,7 +54,18 @@ export const config = {
   // Telegram Bot
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN || '',
-    webappUrl: process.env.WEBAPP_URL || 'http://localhost:5173',
+    get webappUrl(): string {
+      const rawWebappUrl = normalizeUrl(process.env.WEBAPP_URL);
+      const apiUrl = normalizeUrl(process.env.API_URL);
+      const fallback = apiUrl || 'http://localhost:5173';
+      if (!rawWebappUrl) return fallback;
+
+      // Guard against stale ngrok links in production (causes ERR_NGROK_3200 in Telegram buttons).
+      if (process.env.NODE_ENV === 'production' && isNgrokUrl(rawWebappUrl)) {
+        return fallback;
+      }
+      return rawWebappUrl;
+    },
     /** TTL initData в секундах. Короткий TTL снижает риск replay-атак; 7 дней — меньше "истекла сессия" в Mini App.
      * В production рекомендуется явно задать INIT_DATA_TTL_SECONDS в .env под ваши требования безопасности. */
     initDataTtlSeconds: parseInt(process.env.INIT_DATA_TTL_SECONDS || '604800', 10) || 604800,

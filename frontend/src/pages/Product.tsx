@@ -199,6 +199,9 @@ export default function ProductPage() {
             src={currentImage}
             alt={product.name}
             className="product-hero__image"
+            onError={(e) => {
+              (e.target as HTMLImageElement).src = '/logo.jpg';
+            }}
             onClick={openViewer}
           />
         ) : (

@@ -68,6 +68,8 @@ services:
         condition: service_healthy
     networks:
       - chvetyk_network
+    volumes:
+      - uploads_data:/app/uploads
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', (r) => {let data='';r.on('data',d=>data+=d);r.on('end',()=>{const res=JSON.parse(data);process.exit(res.database&&res.redis?0:1)})}).on('error',()=>process.exit(1))"]
@@ -85,6 +87,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  uploads_data:
 
 networks:
   chvetyk_network:

@@ -17,6 +17,24 @@ const formatMessage = (lines: string[], placeholders: Record<string, string>) =>
     )
     .join('\n');
 
+async function syncChatMenuButtonForUser(ctx: Context): Promise<void> {
+  const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
+  const chatId = ctx.chat?.id;
+  if (!webappUrl || !chatId || !webappUrl.startsWith('https://')) return;
+  try {
+    await (ctx.telegram as any).callApi('setChatMenuButton', {
+      chat_id: chatId,
+      menu_button: {
+        type: 'web_app',
+        text: 'Открыть приложение',
+        web_app: { url: webappUrl },
+      },
+    });
+  } catch {
+    // Non-critical: bot continues to work even if Telegram refuses this call.
+  }
+}
+
 /** Отправляет приветствие с кнопками каталога и профиля (после согласия с политикой). */
 async function sendWelcomeWithCatalog(ctx: Context, firstName: string): Promise<void> {
   const channelUrl = (customerData.delivery as { channelUrl?: string }).channelUrl || customerData.contacts.social.telegram || '';
@@ -81,6 +99,7 @@ export async function handleStart(ctx: Context): Promise<void> {
   });
 
   try {
+    await syncChatMenuButtonForUser(ctx);
     let existingUser = await db.query(
       'SELECT id, privacy_policy_accepted_at FROM users WHERE telegram_id = $1',
       [userId]

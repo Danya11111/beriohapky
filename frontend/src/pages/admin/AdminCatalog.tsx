@@ -671,7 +671,7 @@ export default function AdminCatalog() {
                 <span className="admin-field-label">Состав (название - количество)</span>
                 <div className="admin-composition-grid">
                   {composition.map((item, index) => (
-                    <div className="admin-composition-row" key={`${index}-${item.name}`}>
+                    <div className="admin-composition-row" key={`composition-row-${index}`}>
                       <input
                         className="admin-input"
                         placeholder="Название цветка/элемента"

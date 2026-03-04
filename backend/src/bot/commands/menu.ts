@@ -4,6 +4,24 @@ import { db } from '../../database/connection';
 import { logger } from '../../utils/logger';
 import { getMenuState, buildReplyMenuKeyboard } from '../menu/menu.builder';
 
+async function syncChatMenuButtonForUser(ctx: Context): Promise<void> {
+  const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
+  const chatId = ctx.chat?.id;
+  if (!webappUrl || !chatId || !webappUrl.startsWith('https://')) return;
+  try {
+    await (ctx.telegram as any).callApi('setChatMenuButton', {
+      chat_id: chatId,
+      menu_button: {
+        type: 'web_app',
+        text: 'Открыть приложение',
+        web_app: { url: webappUrl },
+      },
+    });
+  } catch {
+    // Non-critical: bot continues to work even if Telegram refuses this call.
+  }
+}
+
 /** Показать Reply-клавиатуру главного меню (Мои бонусы, Мои заказы, Поддержка, Профиль). */
 export async function showMainMenuKeyboard(ctx: Context, userId: number): Promise<void> {
   const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
@@ -22,6 +40,7 @@ export async function handleMenu(ctx: Context): Promise<void> {
   if (!userId) return;
 
   try {
+    await syncChatMenuButtonForUser(ctx);
     let privacyAccepted = false;
     try {
       const row = await db.query(

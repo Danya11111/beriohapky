@@ -52,7 +52,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, onAd
             className="product-card__image"
             loading="lazy"
             onError={(e) => {
-              (e.target as HTMLImageElement).src = 'https://via.placeholder.com/300x300?text=🌺';
+              (e.target as HTMLImageElement).src = '/logo.jpg';
             }}
           />
         ) : (
