@@ -7,6 +7,7 @@ import type {
   AdminCohortRow,
   AdminFunnelStep,
   AdminTopClient,
+  AdminSourcePerformance,
 } from '../../api/admin.api';
 
 const ACCENT = '#c2185b';
@@ -80,8 +81,12 @@ function sectionTitle(title: string): string {
   return `<h2 class="report-section-title">${escapeHtml(title)}</h2>`;
 }
 
-function metricCard(label: string, value: string | number): string {
-  return `<div class="report-metric-card"><div class="report-metric-label">${escapeHtml(label)}</div><div class="report-metric-value">${typeof value === 'number' ? value : escapeHtml(String(value))}</div></div>`;
+function metricCard(label: string, value: string | number, comparison?: number | null): string {
+  const compSuffix =
+    comparison != null && comparison !== 0
+      ? ` <span class="report-metric-comp" style="font-size:11px;color:${comparison >= 0 ? '#0d7d3d' : '#c85050'}">(${comparison >= 0 ? '+' : ''}${comparison.toFixed(0)}%)</span>`
+      : '';
+  return `<div class="report-metric-card"><div class="report-metric-label">${escapeHtml(label)}</div><div class="report-metric-value">${typeof value === 'number' ? value : escapeHtml(String(value))}${compSuffix}</div></div>`;
 }
 
 function chartCard(title: string, svgContent: string): string {
@@ -155,6 +160,17 @@ function top10Html(top: AdminTopClient[]): string {
   return `<div class="report-section-card">${sectionTitle('Топ-10 клиентов по выручке')}<table class="report-table"><thead><tr><th class="report-th">Клиент</th><th class="report-th report-num">Сумма</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
+function sourcePerformanceTableHtml(rows: AdminSourcePerformance[]): string {
+  if (!rows.length) return '';
+  const body = rows
+    .map(
+      (r) =>
+        `<tr><td class="report-td">${escapeHtml(r.source || '—')}</td><td class="report-td report-num">${r.ordersPeriod ?? 0}</td><td class="report-td report-num">${r.ordersTotal ?? 0}</td><td class="report-td report-num">${formatRub(r.revenuePeriod ?? 0)}</td><td class="report-td report-num">${formatRub(r.revenueTotal ?? 0)}</td></tr>`
+    )
+    .join('');
+  return `<div class="report-section-card">${sectionTitle('Источники: заказы и выручка')}<p class="report-subtitle">По первому заказу клиента или start-параметру</p><table class="report-table"><thead><tr><th class="report-th">Источник</th><th class="report-th report-num">Заказов (период)</th><th class="report-th report-num">Заказов (всего)</th><th class="report-th report-num">Выручка (период)</th><th class="report-th report-num">Выручка (всего)</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 export function getDashboardReportPrintHtml(
   data: AdminAnalyticsData,
   periodLabel: string
@@ -179,6 +195,8 @@ export function getDashboardReportPrintHtml(
     data.periodFrom && data.periodTo
       ? `${periodLabel} (${data.periodFrom} — ${data.periodTo})`
       : periodLabel;
+
+  const comparison = data.comparison;
 
   const revenueChartSvg = buildChartSvg(
     revenueByDay,
@@ -228,7 +246,7 @@ export function getDashboardReportPrintHtml(
     .report-period { font-size: 14px; color: #64748b; margin: 8px 0 0 0; font-weight: 500; }
     .report-section-title { font-size: 15px; font-weight: 600; color: #0f172a; margin: 0 0 12px 0; padding-bottom: 8px; border-bottom: 3px solid ${ACCENT}; }
     .report-subtitle { font-size: 11px; color: #64748b; margin: 0 0 10px 0; }
-    .report-metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 20px; margin-bottom: 28px; }
+    .report-metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 18px; margin-bottom: 24px; }
     .report-metric-card { padding: 18px 20px; border: 2px solid #94a3b8; border-radius: 14px; background: #f8fafc; box-shadow: 0 4px 12px rgba(0,0,0,0.06); border-left: 6px solid ${ACCENT}; }
     .report-metric-label { font-size: 10px; color: #64748b; margin-bottom: 8px; letter-spacing: 0.05em; text-transform: uppercase; font-weight: 600; }
     .report-metric-value { font-size: 22px; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
@@ -241,7 +259,7 @@ export function getDashboardReportPrintHtml(
     .report-funnel-bar-wrap, .report-source-bar-wrap { flex: 1; height: 24px; background: #f1f5f9; border-radius: 8px; overflow: hidden; min-width: 60px; }
     .report-funnel-bar, .report-source-bar { height: 100%; border-radius: 8px; }
     .report-funnel-count, .report-source-count { min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; color: #64748b; font-size: 11px; font-weight: 500; }
-    .report-user-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 16px; }
+    .report-user-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 16px; }
     .report-user-metrics .report-metric-card { border-left-color: #64748b; }
     .report-table { width: 100%; border-collapse: collapse; font-size: 12px; border-radius: 10px; overflow: hidden; border: 1px solid #e2e8f0; }
     .report-th, .report-td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; }
@@ -261,7 +279,7 @@ export function getDashboardReportPrintHtml(
 <body>
   <div class="sheet">
     <div class="report-top-bar">
-      <span class="report-shop-name">Магазин цветов</span>
+      <span class="report-shop-name">Бери Охапку</span>
       <span>${escapeHtml(new Date().toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }))}</span>
     </div>
     <div class="report-header">
@@ -271,13 +289,27 @@ export function getDashboardReportPrintHtml(
       </div>
     </div>
 
-    <div class="report-metrics-grid">
-      ${metricCard('Выручка', formatRub(Number(m?.totalRevenue) || 0))}
-      ${metricCard('Оплаченных заказов', Number(m?.orderCount) || 0)}
-      ${metricCard('Средний чек', formatRub(Number(m?.avgCheck) || 0))}
-      ${metricCard('Новые пользователи', Number(m?.newUsersPeriod) || 0)}
-      ${metricCard('Активные пользователи', Math.round(Number(m?.activeClients) ?? 0))}
-      ${metricCard('ARPU', formatRub(Number(m?.arpu) || 0))}
+    <div class="report-section-card">
+      ${sectionTitle('Финансовые показатели')}
+      <div class="report-metrics-grid">
+        ${metricCard('Выручка', formatRub(Number(m?.totalRevenue) || 0), comparison?.revenuePercent)}
+        ${metricCard('Себестоимость', formatRub(Number(m?.cogs) || 0))}
+        ${metricCard('Валовая прибыль', formatRub(Number(m?.grossProfit) || 0), comparison?.grossProfitPercent)}
+        ${metricCard('Маржинальность', `${Number(m?.grossMarginPercent ?? 0).toFixed(1)}%`)}
+        ${metricCard('Оплаченных заказов', Number(m?.orderCount) || 0, comparison?.orderCountPercent)}
+        ${metricCard('Средний чек (AOV)', formatRub(Number(m?.avgCheck) || 0))}
+        ${metricCard('Выручка в день (средн.)', formatRub(Number(m?.revenuePerDayAvg) || 0))}
+      </div>
+    </div>
+
+    <div class="report-section-card">
+      ${sectionTitle('Пользователи')}
+      <div class="report-metrics-grid">
+        ${metricCard('Новые пользователи', Number(m?.newUsersPeriod) || 0, comparison?.newUsersPercent)}
+        ${metricCard('Активные пользователи', Math.round(Number(m?.activeClients) ?? 0))}
+        ${metricCard('Всего пользователей', Number(m?.userCount) ?? 0)}
+        ${metricCard('ARPU', formatRub(Number(m?.arpu) || 0))}
+      </div>
     </div>
 
     ${revenueByDay.length > 0 ? chartCard('Выручка по дням', revenueChartSvg) : ''}
@@ -286,9 +318,11 @@ export function getDashboardReportPrintHtml(
 
     ${funnelHtml(funnel)}
     ${sourcesHtml(sourcesForReport, trafficSources)}
+    ${sourcePerformanceTableHtml(marketing.sourcePerformance ?? [])}
 
     <div class="report-section-card">
       ${sectionTitle('Пользовательские метрики')}
+      <p class="report-subtitle">Конверсии, retention, LTV и повторные покупки</p>
       <div class="report-user-metrics">
         ${metricCard('Повторные клиенты, %', `${Number(marketing.repeatPurchasesPercent ?? 0).toFixed(1)}%`)}
         ${metricCard('Retention 7 дн.', `${Number(m?.retention7Days ?? 0).toFixed(1)}%`)}
@@ -296,10 +330,11 @@ export function getDashboardReportPrintHtml(
         ${metricCard('Конверсия в заказ', `${Number(m?.conversionToOrder ?? m?.conversion ?? 0).toFixed(1)}%`)}
         ${metricCard('Конверсия в оплату', `${Number(m?.conversionToPayment ?? 0).toFixed(1)}%`)}
         ${metricCard('Конверсия от входа до оплаты', `${Number(m?.conversionToPaymentFromStart ?? 0).toFixed(1)}%`)}
-        ${marketing.clientsWithoutOrdersPercent != null ? metricCard('Пользователи без заказов, %', `${Number(marketing.clientsWithoutOrdersPercent).toFixed(1)}%`) : ''}
-        ${marketing.ltv != null ? metricCard('LTV', formatRub(Number(marketing.ltv))) : ''}
-        ${marketing.avgOrdersPerClient != null ? metricCard('Среднее заказов на клиента', Number(marketing.avgOrdersPerClient).toFixed(2)) : ''}
-        ${data.avgOrderIntervalDays != null ? metricCard('Средний интервал между заказами, дн.', `${Number(data.avgOrderIntervalDays).toFixed(1)}`) : ''}
+        ${metricCard('Пользователи без заказов, %', `${Number(marketing.clientsWithoutOrdersPercent ?? 0).toFixed(1)}%`)}
+        ${metricCard('LTV', formatRub(Number(marketing.ltv ?? 0)))}
+        ${metricCard('Среднее заказов на клиента', Number(marketing.avgOrdersPerClient ?? 0).toFixed(2))}
+        ${metricCard('Средний интервал между заказами, дн.', data.avgOrderIntervalDays != null ? `${Number(data.avgOrderIntervalDays).toFixed(1)}` : '—')}
+        ${marketing.cacPlaceholder != null && marketing.cacPlaceholder > 0 ? metricCard('CAC (расходы на привлечение)', formatRub(marketing.cacPlaceholder)) : ''}
       </div>
     </div>
 
