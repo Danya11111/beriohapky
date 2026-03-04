@@ -83,23 +83,32 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           script_stop: true
           script: |
-            set -e
+            set -euo pipefail
             APP_DIR="${{ secrets.APP_DIR }}"
             REPO="${{ github.repository }}"
             REF="${{ github.sha }}"
             GH_TOKEN="${{ github.token }}"
             mkdir -p "${APP_DIR}"
-            tmp_dir="$(mktemp -d)"
-            archive_url="https://api.github.com/repos/${REPO}/tarball/${REF}"
-            curl -fsSL \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "${archive_url}" \
-              -o "${tmp_dir}/src.tar.gz"
-            tar -xzf "${tmp_dir}/src.tar.gz" --strip-components=1 -C "${APP_DIR}"
             cd "${APP_DIR}"
+
+            if [ ! -d .git ]; then
+              git init
+              git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+            else
+              git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+            fi
+
+            git fetch --depth=1 origin "${REF}"
+            git checkout --force FETCH_HEAD
+            git reset --hard "${REF}"
+            # Ensure removed files are also removed, while preserving server-only env file.
+            git clean -fdx -e backend/.env
+            # Drop tokenized remote URL from local git config.
+            git remote set-url origin "https://github.com/${REPO}.git"
+
             docker compose pull || true
-            docker compose up -d --build
+            docker compose up -d --build --force-recreate --remove-orphans
             docker compose exec -T backend npm run migrate:prod
             docker compose exec -T backend node -e "require('http').get('http://localhost:3000/health', r => { let d=''; r.on('data', c => d += c); r.on('end', () => { try { const j = JSON.parse(d); process.exit(j.database && j.redis ? 0 : 1); } catch { process.exit(1); } }); }).on('error', () => process.exit(1));"
+            echo "Deployed commit: ${REF}"
             docker compose ps
