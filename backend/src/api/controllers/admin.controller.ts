@@ -61,6 +61,9 @@ interface UserRow {
 interface UserReportRow extends UserRow {
   order_count_paid: string;
   total_paid: string;
+  paid_cogs: string;
+  gross_profit: string;
+  gross_margin_percent: string;
 }
 
 export const adminController = {
@@ -444,6 +447,57 @@ export const adminController = {
       percent: totalUsersForSource > 0 ? (parseInt(r.count, 10) / totalUsersForSource) * 100 : 0,
     }));
 
+    // Source performance for "Источники" tab:
+    // transitions are not tracked yet in DB, return 0 placeholders for UI compatibility.
+    const sourcePerfResult = await db.query<{
+      source: string;
+      orders_period: string;
+      revenue_period: string;
+      orders_total: string;
+      revenue_total: string;
+    }>(
+      `WITH period_paid AS (
+         SELECT COALESCE(source, 'unknown') AS source,
+                COUNT(*)::text AS orders_period,
+                COALESCE(SUM(total), 0)::text AS revenue_period
+         FROM orders
+         WHERE created_at::date >= $1::date AND created_at::date <= $2::date${PAID_ORDERS_WHERE}
+         GROUP BY COALESCE(source, 'unknown')
+       ),
+       total_paid AS (
+         SELECT COALESCE(source, 'unknown') AS source,
+                COUNT(*)::text AS orders_total,
+                COALESCE(SUM(total), 0)::text AS revenue_total
+         FROM orders
+         WHERE 1=1${PAID_ORDERS_WHERE}
+         GROUP BY COALESCE(source, 'unknown')
+       ),
+       all_sources AS (
+         SELECT source FROM period_paid
+         UNION
+         SELECT source FROM total_paid
+       )
+       SELECT s.source,
+              COALESCE(pp.orders_period, '0') AS orders_period,
+              COALESCE(pp.revenue_period, '0') AS revenue_period,
+              COALESCE(tp.orders_total, '0') AS orders_total,
+              COALESCE(tp.revenue_total, '0') AS revenue_total
+       FROM all_sources s
+       LEFT JOIN period_paid pp ON pp.source = s.source
+       LEFT JOIN total_paid tp ON tp.source = s.source
+       ORDER BY s.source ASC`,
+      [periodStart, periodEnd]
+    );
+    const sourcePerformance = sourcePerfResult.rows.map((r) => ({
+      source: r.source,
+      transitionsPeriod: 0,
+      transitionsTotal: 0,
+      ordersPeriod: parseInt(r.orders_period, 10) || 0,
+      ordersTotal: parseInt(r.orders_total, 10) || 0,
+      revenuePeriod: parseFloat(r.revenue_period) || 0,
+      revenueTotal: parseFloat(r.revenue_total) || 0,
+    }));
+
     const previousRange = await getPreviousPeriodRange(fromDate!, toDate!);
     const previousMetrics = previousRange ? await getPeriodMetrics(previousRange.from, previousRange.to) : null;
     const periodDays = periodMetrics?.daysInPeriod ?? 1;
@@ -524,6 +578,7 @@ export const adminController = {
           repeatPurchasesPercent: repeatPercent,
           avgOrdersPerClient,
           ltv,
+          sourcePerformance,
           cohortAnalysis: cohort,
           funnel,
           clientsWithoutOrdersPercent,
@@ -771,14 +826,44 @@ export const adminController = {
       throw new ValidationError('Export XLSX is available only for owner role');
     }
 
-    const selectReportSql = `SELECT u.id, u.telegram_id::text, u.telegram_username, u.name AS name_enc, u.phone AS phone_enc,
+    const selectReportSql = `WITH paid_orders AS (
+         SELECT o.id, o.user_id, o.total
+         FROM orders o
+         WHERE o.user_id IS NOT NULL${PAID_ORDERS_SUB}
+       ),
+       paid_cogs AS (
+         SELECT po.user_id, COALESCE(SUM(COALESCE(p.cost_price, 0) * oi.quantity), 0)::text AS paid_cogs
+         FROM paid_orders po
+         LEFT JOIN order_items oi ON oi.order_id = po.id
+         LEFT JOIN products p ON p.id = oi.product_id
+         GROUP BY po.user_id
+       )
+       SELECT u.id, u.telegram_id::text, u.telegram_username, u.name AS name_enc, u.phone AS phone_enc,
          u.bonus_balance::text, u.created_at,
          (SELECT o.source FROM orders o WHERE o.user_id = u.id ORDER BY o.created_at ASC LIMIT 1) AS source,
          (SELECT COUNT(*)::text FROM orders o WHERE o.user_id = u.id) AS order_count,
          (SELECT COUNT(*)::text FROM orders o WHERE o.user_id = u.id${PAID_ORDERS_SUB}) AS order_count_paid,
          (SELECT COALESCE(SUM(o.total), 0)::text FROM orders o WHERE o.user_id = u.id) AS total_sum,
-         (SELECT COALESCE(SUM(o.total), 0)::text FROM orders o WHERE o.user_id = u.id${PAID_ORDERS_SUB}) AS total_paid
+         (SELECT COALESCE(SUM(o.total), 0)::text FROM orders o WHERE o.user_id = u.id${PAID_ORDERS_SUB}) AS total_paid,
+         COALESCE(pc.paid_cogs, '0') AS paid_cogs,
+         (
+           COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = u.id${PAID_ORDERS_SUB}), 0)
+           - COALESCE(pc.paid_cogs::numeric, 0)
+         )::text AS gross_profit,
+         (
+           CASE
+             WHEN COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = u.id${PAID_ORDERS_SUB}), 0) > 0
+             THEN (
+               (
+                 COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = u.id${PAID_ORDERS_SUB}), 0)
+                 - COALESCE(pc.paid_cogs::numeric, 0)
+               ) / COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.user_id = u.id${PAID_ORDERS_SUB}), 1)
+             ) * 100
+             ELSE 0
+           END
+         )::text AS gross_margin_percent
        FROM users u
+       LEFT JOIN paid_cogs pc ON pc.user_id = u.id
        ORDER BY u.created_at DESC`;
 
     const result = await db.query<UserReportRow>(selectReportSql, []);
@@ -799,11 +884,15 @@ export const adminController = {
           name,
           phone,
           telegram: row.telegram_username ? `@${row.telegram_username}` : row.telegram_id,
+          source: row.source ?? '',
           createdAt,
           orderCount: parseInt(row.order_count, 10) || 0,
           orderCountPaid: parseInt(row.order_count_paid, 10) || 0,
           totalSum: parseFloat(row.total_sum) || 0,
           totalPaid: parseFloat(row.total_paid) || 0,
+          paidCogs: parseFloat(row.paid_cogs) || 0,
+          grossProfit: parseFloat(row.gross_profit) || 0,
+          grossMarginPercent: parseFloat(row.gross_margin_percent) || 0,
         };
       });
       res.json(buildSuccessResponse(rows));
@@ -826,11 +915,15 @@ export const adminController = {
       const orderCountPaid = row.order_count_paid;
       const totalSum = (parseFloat(row.total_sum) || 0).toFixed(2);
       const totalPaid = (parseFloat(row.total_paid) || 0).toFixed(2);
-      return `${name};${phone};${telegram};${createdAt};${orderCount};${orderCountPaid};${totalSum};${totalPaid}`;
+      const source = (row.source ?? '').replace(/;/g, ',');
+      const paidCogs = (parseFloat(row.paid_cogs) || 0).toFixed(2);
+      const grossProfit = (parseFloat(row.gross_profit) || 0).toFixed(2);
+      const grossMarginPercent = (parseFloat(row.gross_margin_percent) || 0).toFixed(2);
+      return `${name};${phone};${telegram};${createdAt};${source};${orderCount};${orderCountPaid};${totalSum};${totalPaid};${paidCogs};${grossProfit};${grossMarginPercent}`;
     };
 
     const filenameBase = 'users_report';
-    const headerCsv = 'ФИО;Телефон;Telegram;Дата регистрации;Заказов оформлено;Заказов оплачено;Сумма оформленных;Сумма оплаченных\r\n';
+    const headerCsv = 'ФИО;Телефон;Telegram;Дата регистрации;Источник;Заказов оформлено;Заказов оплачено;Сумма оформленных;Сумма оплаченных;Себестоимость оплаченных;Валовая прибыль;Маржинальность,%\r\n';
 
     if (format === 'xlsx') {
       const exceljsMod = await import('exceljs');
@@ -838,7 +931,7 @@ export const adminController = {
       if (!ExcelJS?.Workbook) throw new ValidationError('XLSX export not available');
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet('Пользователи', { views: [{ state: 'frozen', ySplit: 1 }] });
-      const headerRow = ['ФИО', 'Телефон', 'Telegram', 'Дата регистрации', 'Заказов оформлено', 'Заказов оплачено', 'Сумма оформленных', 'Сумма оплаченных'];
+      const headerRow = ['ФИО', 'Телефон', 'Telegram', 'Дата регистрации', 'Источник', 'Заказов оформлено', 'Заказов оплачено', 'Сумма оформленных', 'Сумма оплаченных', 'Себестоимость оплаченных', 'Валовая прибыль', 'Маржинальность,%'];
       ws.addRow(headerRow);
       ws.getRow(1).font = { bold: true };
       for (const row of result.rows) {
@@ -858,10 +951,14 @@ export const adminController = {
           phone,
           telegram,
           createdAt,
+            row.source ?? '',
           parseInt(row.order_count, 10) || 0,
           parseInt(row.order_count_paid, 10) || 0,
           parseFloat(row.total_sum) || 0,
           parseFloat(row.total_paid) || 0,
+            parseFloat(row.paid_cogs) || 0,
+            parseFloat(row.gross_profit) || 0,
+            parseFloat(row.gross_margin_percent) || 0,
         ]);
       }
       const buf = await wb.xlsx.writeBuffer();

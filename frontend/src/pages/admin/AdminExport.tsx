@@ -319,18 +319,22 @@ export default function AdminExport() {
         {usersReportData && usersReportData.length > 0 && (
           <div style={{ padding: '12mm', fontFamily: 'system-ui', fontSize: '11px', color: '#1a1a1a' }}>
             <h1 style={{ margin: '0 0 12px 0', fontSize: '16px' }}>Отчёт по пользователям</h1>
-            <p style={{ margin: '0 0 12px 0', color: '#666' }}>Сначала новые. Заказов оформлено / оплачено, суммы в ₽.</p>
+            <p style={{ margin: '0 0 12px 0', color: '#666' }}>Сначала новые. Добавлены источник, себестоимость, валовая прибыль и маржинальность.</p>
             <table style={{ width: '100%', borderCollapse: 'collapse' }} role="table">
               <thead>
                 <tr>
                   <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'left', fontWeight: 600 }}>ФИО</th>
                   <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'left', fontWeight: 600 }}>Телефон</th>
                   <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'left', fontWeight: 600 }}>Telegram</th>
+                  <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'left', fontWeight: 600 }}>Источник</th>
                   <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'left', fontWeight: 600 }}>Дата рег.</th>
                   <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>Оформлено</th>
                   <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>Оплачено</th>
                   <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>Сумма оформл.</th>
                   <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>Сумма оплач.</th>
+                  <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>Себестоимость</th>
+                  <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>Валовая прибыль</th>
+                  <th scope="col" style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>Маржинальность</th>
                 </tr>
               </thead>
               <tbody>
@@ -339,11 +343,15 @@ export default function AdminExport() {
                     <td style={{ border: '1px solid #ddd', padding: '8px 10px' }}>{row.name || '—'}</td>
                     <td style={{ border: '1px solid #ddd', padding: '8px 10px' }}>{row.phone || '—'}</td>
                     <td style={{ border: '1px solid #ddd', padding: '8px 10px' }}>{row.telegram}</td>
+                    <td style={{ border: '1px solid #ddd', padding: '8px 10px' }}>{row.source || '—'}</td>
                     <td style={{ border: '1px solid #ddd', padding: '8px 10px' }}>{row.createdAt}</td>
                     <td style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.orderCount}</td>
                     <td style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.orderCountPaid}</td>
                     <td style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.totalSum.toLocaleString('ru-RU')}</td>
                     <td style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.totalPaid.toLocaleString('ru-RU')}</td>
+                    <td style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(row.paidCogs || 0).toLocaleString('ru-RU')}</td>
+                    <td style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(row.grossProfit || 0).toLocaleString('ru-RU')}</td>
+                    <td style={{ border: '1px solid #ddd', padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{(row.grossMarginPercent || 0).toFixed(2)}%</td>
                   </tr>
                 ))}
               </tbody>

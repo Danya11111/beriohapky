@@ -67,6 +67,15 @@ export type AdminUserBySource = { source: string; count: number; percent: number
 export type AdminTopClient = { userId: number; totalSum: number; telegramUsername: string | null };
 export type AdminCohortRow = { cohortMonth: string; cohortSize: number; repeatCount: number; repeatPercent: number };
 export type AdminFunnelStep = { label: string; count: number; percent: number };
+export type AdminSourcePerformance = {
+  source: string;
+  transitionsPeriod: number;
+  transitionsTotal: number;
+  ordersPeriod: number;
+  ordersTotal: number;
+  revenuePeriod: number;
+  revenueTotal: number;
+};
 
 export type AdminAnalyticsData = {
   metrics: AdminMetrics;
@@ -85,6 +94,7 @@ export type AdminAnalyticsData = {
     repeatPurchasesPercent: number;
     avgOrdersPerClient: number;
     ltv: number;
+    sourcePerformance?: AdminSourcePerformance[];
     cohortAnalysis?: AdminCohortRow[];
     funnel?: AdminFunnelStep[];
     clientsWithoutOrdersPercent?: number;
@@ -228,11 +238,15 @@ export type UserReportRow = {
   name: string;
   phone: string;
   telegram: string;
+  source?: string;
   createdAt: string;
   orderCount: number;
   orderCountPaid: number;
   totalSum: number;
   totalPaid: number;
+  paidCogs?: number;
+  grossProfit?: number;
+  grossMarginPercent?: number;
 };
 
 export async function getAdminExportUsersReportJson(): Promise<UserReportRow[]> {

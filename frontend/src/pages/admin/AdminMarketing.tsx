@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { getAdminAnalytics } from '../../api/admin.api';
-import type { AdminAnalyticsData } from '../../api/admin.api';
+import type { AdminAnalyticsData, AdminSourcePerformance } from '../../api/admin.api';
 import { useAdminConfig } from '../../hooks/useAdminConfig';
 
 function copyToClipboard(text: string): boolean {
@@ -17,17 +17,59 @@ export default function AdminMarketing() {
   const [data, setData] = useState<AdminAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sourceInput, setSourceInput] = useState('');
+  const [preset, setPreset] = useState<'7d' | '30d' | 'all' | 'custom'>('30d');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [customSources, setCustomSources] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('admin_marketing_sources');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as string[];
+      if (Array.isArray(parsed)) {
+        setCustomSources(parsed.filter((v) => typeof v === 'string' && v.trim().length > 0));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const saveCustomSources = useCallback((next: string[]) => {
+    setCustomSources(next);
+    try {
+      localStorage.setItem('admin_marketing_sources', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const periodParams = useMemo(() => {
+    if (preset === 'all') return { period: 'all' as const };
+    const now = new Date();
+    const toDate = to || now.toISOString().slice(0, 10);
+    if (preset === 'custom') {
+      const fromDate = from || toDate;
+      return { from: fromDate, to: toDate };
+    }
+    const days = preset === '7d' ? 6 : 29;
+    const fromDateObj = new Date(now);
+    fromDateObj.setDate(fromDateObj.getDate() - days);
+    return { from: fromDateObj.toISOString().slice(0, 10), to: toDate };
+  }, [preset, from, to]);
 
   useEffect(() => {
     setLoading(true);
-    getAdminAnalytics({})
+    getAdminAnalytics(periodParams)
       .then(setData)
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'Ошибка загрузки');
         setData(null);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [periodParams]);
 
   if (loading && !data) {
     return <div style={{ color: 'var(--text-secondary)' }}>Загрузка…</div>;
@@ -45,9 +87,43 @@ export default function AdminMarketing() {
   const funnel = marketing.funnel ?? [];
   const noOrdersPercent = marketing.clientsWithoutOrdersPercent ?? 0;
   const cac = marketing.cacPlaceholder;
-
   const trafficLinks = config?.trafficLinks ?? [];
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const sourcePerformance = marketing.sourcePerformance ?? [];
+
+  const sourcePerfMap = useMemo(() => {
+    const m = new Map<string, AdminSourcePerformance>();
+    for (const row of sourcePerformance) {
+      m.set(String(row.source || 'unknown').toLowerCase(), row);
+    }
+    return m;
+  }, [sourcePerformance]);
+
+  const baseStartUrl = useMemo(() => {
+    const first = trafficLinks[0]?.url || '';
+    if (first.includes('?start=')) return first.split('?start=')[0];
+    return 'https://t.me/beriohapkybot';
+  }, [trafficLinks]);
+
+  const sourceRows = useMemo(() => {
+    const fromConfig = trafficLinks.map((l) => l.code.toLowerCase());
+    const fromPerf = sourcePerformance.map((s) => String(s.source || '').toLowerCase());
+    const fromCustom = customSources.map((s) => s.toLowerCase());
+    const merged = Array.from(new Set([...fromConfig, ...fromPerf, ...fromCustom])).filter(Boolean);
+    return merged.map((code) => {
+      const perf = sourcePerfMap.get(code);
+      return {
+        code,
+        link: `${baseStartUrl}?start=${encodeURIComponent(code)}`,
+        transitionsPeriod: perf?.transitionsPeriod ?? 0,
+        transitionsTotal: perf?.transitionsTotal ?? 0,
+        ordersPeriod: perf?.ordersPeriod ?? 0,
+        ordersTotal: perf?.ordersTotal ?? 0,
+        revenuePeriod: perf?.revenuePeriod ?? 0,
+        revenueTotal: perf?.revenueTotal ?? 0,
+      };
+    });
+  }, [trafficLinks, sourcePerformance, customSources, sourcePerfMap, baseStartUrl]);
+
   const handleCopy = useCallback((code: string, url: string) => {
     if (copyToClipboard(url)) {
       setCopiedId(code);
@@ -55,8 +131,54 @@ export default function AdminMarketing() {
     }
   }, []);
 
+  const handleGenerate = () => {
+    const normalized = sourceInput
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_')
+      .replace(/[^a-z0-9_-]/g, '');
+    if (!normalized) return;
+    if (!customSources.includes(normalized)) {
+      saveCustomSources([...customSources, normalized]);
+    }
+    setSourceInput('');
+  };
+
   return (
     <div className="admin-page">
+      <div className="admin-filters" style={{ marginBottom: '14px' }}>
+        <select className="admin-input" value={preset} onChange={(e) => setPreset(e.target.value as '7d' | '30d' | 'all' | 'custom')}>
+          <option value="7d">Последние 7 дней</option>
+          <option value="30d">Последние 30 дней</option>
+          <option value="all">За всё время</option>
+          <option value="custom">Свой период</option>
+        </select>
+        {preset === 'custom' && (
+          <>
+            <input className="admin-input admin-input-date" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <input className="admin-input admin-input-date" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </>
+        )}
+      </div>
+
+      <div className="admin-card" style={{ marginBottom: '20px' }}>
+        <div className="admin-card-title">Генератор ссылок</div>
+        <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: 0, marginBottom: '12px' }}>
+          Созданные ссылки сохраняются. Клик по ссылке копирует её в буфер.
+        </p>
+        <div className="admin-filters" style={{ marginBottom: 0 }}>
+          <input
+            className="admin-input"
+            placeholder="Например: vk_group"
+            value={sourceInput}
+            onChange={(e) => setSourceInput(e.target.value)}
+          />
+          <button type="button" className="admin-btn admin-btn-primary" onClick={handleGenerate}>
+            Сгенерировать
+          </button>
+        </div>
+      </div>
+
       <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
         Все показатели (LTV, воронка, когорты) считаются на сервере по заказам и пользователям.
       </div>
@@ -90,6 +212,45 @@ export default function AdminMarketing() {
           </div>
         </div>
       )}
+
+      <div className="admin-card" style={{ marginBottom: '20px' }}>
+        <div className="admin-card-title">Сохраненные ссылки и переходы</div>
+        <div className="admin-table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th className="admin-th">Источник</th>
+                <th className="admin-th">Ссылка</th>
+                <th className="admin-th admin-num">Переходы (период)</th>
+                <th className="admin-th admin-num">Переходы (всего)</th>
+                <th className="admin-th admin-num">Заказов</th>
+                <th className="admin-th admin-num">Выручка</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sourceRows.map((row) => (
+                <tr key={row.code} className="admin-table-row">
+                  <td className="admin-td"><strong>{row.code}</strong></td>
+                  <td className="admin-td">
+                    <a href={row.link} onClick={(e) => { e.preventDefault(); handleCopy(row.code, row.link); }} className="admin-link">
+                      {row.link}
+                    </a>
+                  </td>
+                  <td className="admin-td admin-num">{row.transitionsPeriod}</td>
+                  <td className="admin-td admin-num">{row.transitionsTotal}</td>
+                  <td className="admin-td admin-num">{row.ordersPeriod}</td>
+                  <td className="admin-td admin-num">{row.revenuePeriod.toLocaleString('ru-RU')} ₽</td>
+                </tr>
+              ))}
+              {sourceRows.length === 0 && (
+                <tr>
+                  <td className="admin-td" colSpan={6}>Источники пока не добавлены.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '12px', marginBottom: '20px' }}>
         <div className="admin-card">
