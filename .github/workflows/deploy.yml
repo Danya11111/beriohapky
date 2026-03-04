@@ -133,7 +133,7 @@ jobs:
               cd "${APP_DIR}"
               [ -f /tmp/beriohapky_backend_env.bak ] && mkdir -p backend && mv /tmp/beriohapky_backend_env.bak backend/.env
             else
-              git clean -fdx
+              git clean -fdx || true
               [ -f /tmp/beriohapky_backend_env.bak ] && mkdir -p backend && mv /tmp/beriohapky_backend_env.bak backend/.env
             fi
 
