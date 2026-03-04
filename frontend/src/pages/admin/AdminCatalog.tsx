@@ -267,7 +267,7 @@ export default function AdminCatalog() {
 
   return (
     <div className="admin-page">
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
+      <div className="admin-tabs">
         <button 
           className={`admin-btn ${activeTab === 'products' ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
           onClick={() => setActiveTab('products')}
@@ -286,7 +286,7 @@ export default function AdminCatalog() {
 
       {activeTab === 'categories' && (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div className="admin-section-header">
             <h2 className="admin-card-title">Категории</h2>
             <button
               className="admin-btn admin-btn-primary"
@@ -455,25 +455,26 @@ export default function AdminCatalog() {
             <table className="admin-table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Название</th>
-                  <th>Статус</th>
-                  <th>Действия</th>
+                  <th className="admin-th admin-num">ID</th>
+                  <th className="admin-th">Название</th>
+                  <th className="admin-th admin-center">Статус</th>
+                  <th className="admin-th admin-center">Действия</th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>0</td>
-                  <td>Общая (все товары в наличии)</td>
-                  <td>✅</td>
-                  <td>Авто</td>
+                <tr className="admin-table-row">
+                  <td className="admin-td admin-num admin-mono">0</td>
+                  <td className="admin-td">Общая (все товары в наличии)</td>
+                  <td className="admin-td admin-center">✅</td>
+                  <td className="admin-td admin-center">Авто</td>
                 </tr>
                 {categories.map(c => (
-                  <tr key={c.id}>
-                    <td>{c.id}</td>
-                    <td>{c.name}</td>
-                    <td>{c.is_active ? '✅' : '❌'}</td>
-                    <td>
+                  <tr key={c.id} className="admin-table-row">
+                    <td className="admin-td admin-num admin-mono">{c.id}</td>
+                    <td className="admin-td">{c.name}</td>
+                    <td className="admin-td admin-center">{c.is_active ? '✅' : '❌'}</td>
+                    <td className="admin-td admin-center">
+                      <div className="admin-cell-actions admin-cell-actions-center">
                       <button
                         className="admin-btn admin-btn-secondary admin-btn-sm"
                         onClick={() => {
@@ -487,7 +488,8 @@ export default function AdminCatalog() {
                       >
                         Ред.
                       </button>
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => handleDeleteCategory(c.id)} style={{ marginLeft: '8px', color: 'red' }}>Удал.</button>
+                      <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => handleDeleteCategory(c.id)} style={{ color: 'red' }}>Удал.</button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -499,7 +501,7 @@ export default function AdminCatalog() {
 
       {activeTab === 'products' && (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div className="admin-section-header">
             <h2 className="admin-card-title">Товары</h2>
             <button
               className="admin-btn admin-btn-primary"
@@ -765,35 +767,37 @@ export default function AdminCatalog() {
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>ID</th>
-                    <th>Фото</th>
-                    <th>Название</th>
-                    <th>Категория</th>
-                    <th>Состав</th>
-                    <th>Цена</th>
-                    <th>Себестоимость</th>
-                    <th>Статус</th>
-                    <th>Действия</th>
+                    <th className="admin-th admin-num">ID</th>
+                    <th className="admin-th admin-center">Фото</th>
+                    <th className="admin-th">Название</th>
+                    <th className="admin-th">Категория</th>
+                    <th className="admin-th">Состав</th>
+                    <th className="admin-th admin-num">Цена</th>
+                    <th className="admin-th admin-num">Себестоимость</th>
+                    <th className="admin-th admin-center">Статус</th>
+                    <th className="admin-th admin-center">Действия</th>
                   </tr>
                 </thead>
                 <tbody>
                   {products.map(p => (
-                    <tr key={p.id}>
-                      <td>{p.id}</td>
-                      <td>
-                        {p.images?.[0] && <img src={resolveImageUrl(p.images[0])} alt="" style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '4px' }} />}
+                    <tr key={p.id} className="admin-table-row">
+                      <td className="admin-td admin-num admin-mono">{p.id}</td>
+                      <td className="admin-td admin-center admin-cell-photo">
+                        {p.images?.[0] && <img src={resolveImageUrl(p.images[0])} alt="" className="admin-thumb" />}
                       </td>
-                      <td>{p.name}</td>
-                      <td>{p.category_name || '-'}</td>
-                      <td>{Array.isArray(p.composition) ? p.composition.map((line) => `${line.name} - ${line.quantity}`).join(', ') : '-'}</td>
-                      <td>{p.price} ₽</td>
-                      <td>{p.cost_price != null ? `${p.cost_price} ₽` : '—'}</td>
-                      <td>
+                      <td className="admin-td">{p.name}</td>
+                      <td className="admin-td">{p.category_name || '-'}</td>
+                      <td className="admin-td admin-cell-composition">{Array.isArray(p.composition) ? p.composition.map((line) => `${line.name} - ${line.quantity}`).join(', ') : '-'}</td>
+                      <td className="admin-td admin-num admin-mono">{p.price} ₽</td>
+                      <td className="admin-td admin-num admin-mono">{p.cost_price != null ? `${p.cost_price} ₽` : '—'}</td>
+                      <td className="admin-td admin-center admin-cell-status">
                         {p.is_active ? '✅' : '❌'} {p.in_stock ? '📦' : '🚫'} {p.is_hit ? '🔥' : ''}
                       </td>
-                      <td>
+                      <td className="admin-td admin-center">
+                        <div className="admin-cell-actions admin-cell-actions-center">
                         <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => setEditingProduct(p)}>Ред.</button>
-                        <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => handleDeleteProduct(p.id)} style={{ marginLeft: '8px', color: 'red' }}>Удал.</button>
+                        <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => handleDeleteProduct(p.id)} style={{ color: 'red' }}>Удал.</button>
+                        </div>
                       </td>
                     </tr>
                   ))}

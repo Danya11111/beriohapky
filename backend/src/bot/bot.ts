@@ -6,6 +6,32 @@ import { setupHandlers } from './handlers';
 
 let bot: Telegraf | null = null;
 
+async function syncTelegramMiniAppUrl(botInstance: Telegraf): Promise<void> {
+  const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
+  if (!webappUrl) return;
+  if (!webappUrl.startsWith('https://')) {
+    logger.warn('Mini App URL is not HTTPS, skip Telegram menu button sync', { webappUrl });
+    return;
+  }
+
+  try {
+    // Keep Telegram menu button in sync with WEBAPP_URL to avoid stale ngrok links.
+    await (botInstance.telegram as any).callApi('setChatMenuButton', {
+      menu_button: {
+        type: 'web_app',
+        text: 'Открыть приложение',
+        web_app: { url: webappUrl },
+      },
+    });
+    logger.info('Telegram chat menu button synced', { webappUrl });
+  } catch (error) {
+    logger.warn('Failed to sync Telegram chat menu button', {
+      webappUrl,
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 export function initBot(): Telegraf {
   if (bot) {
     return bot;
@@ -80,6 +106,7 @@ export async function startBot(): Promise<void> {
       
       await botInstance.launch();
       logger.info('🚀 Telegram Bot started (polling mode)');
+      await syncTelegramMiniAppUrl(botInstance);
       pollingSuccess = true;
       break;
     } catch (error: any) {
@@ -141,6 +168,7 @@ export async function startBot(): Promise<void> {
       const verifyWebhook = await botInstance.telegram.getWebhookInfo();
       if (verifyWebhook.url === webhookUrl) {
         logger.info(`✅ Webhook set as fallback: ${webhookUrl}`);
+        await syncTelegramMiniAppUrl(botInstance);
         logger.warn('⚠️ Note: Webhook may be removed by Telegram if endpoint is not accessible');
       } else {
         logger.error('❌ Webhook fallback failed:', {

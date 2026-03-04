@@ -61,6 +61,22 @@
   margin-bottom: 16px;
 }
 
+.admin-tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.admin-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
 .admin-input {
   padding: 8px 12px;
   border-radius: 8px;
@@ -134,6 +150,7 @@
   padding: 10px 8px;
   text-align: left;
   border-bottom: 1px solid var(--border-light);
+  vertical-align: middle;
 }
 
 .admin-th {
@@ -165,10 +182,46 @@
 
 .admin-td.admin-num,
 .admin-th.admin-num { text-align: right; }
+.admin-td.admin-center,
+.admin-th.admin-center { text-align: center; }
 .admin-td.admin-mono { font-variant-numeric: tabular-nums; }
 .admin-link { color: var(--color-accent); text-decoration: none; }
 .admin-link:hover { text-decoration: underline; }
 .admin-phone { cursor: default; }
+
+.admin-cell-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-cell-actions-center {
+  justify-content: center;
+}
+
+.admin-cell-photo {
+  width: 56px;
+}
+
+.admin-thumb {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 6px;
+  display: block;
+  margin: 0 auto;
+}
+
+.admin-cell-composition {
+  min-width: 220px;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.admin-cell-status {
+  white-space: nowrap;
+}
 
 .admin-pagination {
   display: flex;

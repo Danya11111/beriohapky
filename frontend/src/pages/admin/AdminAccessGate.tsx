@@ -74,9 +74,7 @@ export default function AdminAccessGate({
           Раздел <strong>{moduleTitle[moduleKey]}</strong> отключен.
         </p>
         <p>{modulePromo[moduleKey]}</p>
-        <p>
-          Для включения активируйте платный пакет и выставьте `ADMIN_DASH=true` в `backend/.env`.
-        </p>
+        <p>Для подключения этого раздела активируйте расширенный пакет админ-панели.</p>
       </div>
     );
   }

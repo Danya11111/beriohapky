@@ -33,6 +33,38 @@ type ApiErrorShape = {
   };
 };
 
+const normalizeForMatch = (value: string): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/^г\.\s*/u, '')
+    .replace(/^город\s+/u, '')
+    .replace(/\s+/g, ' ');
+
+const resolveDeliveryZoneCity = (
+  rawCity: string | undefined | null,
+  zones: Array<{ name: string }> | undefined,
+  fallbackCity: string
+): string => {
+  const incoming = String(rawCity ?? '').trim();
+  const normalizedIncoming = normalizeForMatch(incoming);
+  if (!normalizedIncoming) return fallbackCity;
+
+  const zoneNames = zones?.map((zone) => String(zone.name).trim()).filter(Boolean) ?? [];
+  if (zoneNames.length === 0) return incoming || fallbackCity;
+
+  const exact = zoneNames.find((name) => normalizeForMatch(name) === normalizedIncoming);
+  if (exact) return exact;
+
+  const partial = zoneNames.find((name) => {
+    const normalizedZone = normalizeForMatch(name);
+    return normalizedIncoming.includes(normalizedZone) || normalizedZone.includes(normalizedIncoming);
+  });
+  if (partial) return partial;
+
+  return incoming || fallbackCity;
+};
+
 const extractApiErrorMessage = (error: unknown): string | null => {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as unknown;
@@ -705,9 +737,7 @@ export default function CheckoutPage() {
     }
     const defaultCity = customerConfig?.delivery?.city ?? '';
     const [first] = savedAddresses;
-    const city = (first.city != null && String(first.city).trim() !== '')
-      ? String(first.city).trim()
-      : defaultCity;
+    const city = resolveDeliveryZoneCity(first.city, customerConfig?.delivery?.zones, defaultCity);
     const updatedData = {
       ...formData,
       address: {
@@ -850,9 +880,7 @@ export default function CheckoutPage() {
     }
     // STEP 2: If saved address has no city, use config default (e.g. Чебоксары); never submit empty city.
     const defaultCity = customerConfig?.delivery?.city ?? '';
-    const city = (address.city != null && String(address.city).trim() !== '')
-      ? String(address.city).trim()
-      : defaultCity;
+    const city = resolveDeliveryZoneCity(address.city, customerConfig?.delivery?.zones, defaultCity);
     const updatedData = {
       ...formData,
       address: {
