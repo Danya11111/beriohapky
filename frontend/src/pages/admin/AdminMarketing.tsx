@@ -215,7 +215,7 @@ export default function AdminMarketing() {
 
       <div className="admin-card" style={{ marginBottom: '20px' }}>
         <div className="admin-card-title">Сохраненные ссылки и переходы</div>
-        <div className="admin-table-wrap">
+        <div className="admin-table-wrap admin-sources-links-wrap">
           <table className="admin-table">
             <thead>
               <tr>
@@ -231,7 +231,7 @@ export default function AdminMarketing() {
               {sourceRows.map((row) => (
                 <tr key={row.code} className="admin-table-row">
                   <td className="admin-td"><strong>{row.code}</strong></td>
-                  <td className="admin-td">
+                  <td className="admin-td admin-td-link">
                     <a href={row.link} onClick={(e) => { e.preventDefault(); handleCopy(row.code, row.link); }} className="admin-link">
                       {row.link}
                     </a>

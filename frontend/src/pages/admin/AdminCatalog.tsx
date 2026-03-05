@@ -567,49 +567,37 @@ export default function AdminCatalog() {
       )}
 
       {activeTab === 'order' && (
-        <div>
+        <div className="admin-order-tab">
           <div className="admin-card" style={{ marginBottom: 20 }}>
             <h2 className="admin-card-title">Порядок категорий</h2>
-            <p className="admin-field-hint" style={{ marginBottom: 12 }}>
-              Задайте порядок категорий в каталоге (меньше число — выше в списке)
+            <p className="admin-order-hint">
+              Задайте порядок категорий в каталоге. Меньше число — выше в списке. Введите число в поле рядом с категорией.
             </p>
-            <div className="admin-table-wrap">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th className="admin-th admin-num">№</th>
-                    <th className="admin-th">Категория</th>
-                    <th className="admin-th admin-center" style={{ width: 100 }}>Порядок</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orderCategoryRows.map((row) => (
-                    <tr key={row.id} className="admin-table-row">
-                      <td className="admin-td admin-num admin-mono">{row.id}</td>
-                      <td className="admin-td">{row.name}</td>
-                      <td className="admin-td admin-center">
-                        <input
-                          type="number"
-                          min={0}
-                          className="admin-input"
-                          style={{ width: 60 }}
-                          value={row.sort_order}
-                          onChange={(e) => {
-                            const v = parseInt(e.target.value, 10);
-                            setOrderCategoryRows((prev) =>
-                              prev.map((r) =>
-                                r.id === row.id
-                                  ? { ...r, sort_order: Number.isFinite(v) ? Math.max(0, v) : 0 }
-                                  : r
-                              )
-                            );
-                          }}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="admin-order-list">
+              {orderCategoryRows.map((row) => (
+                <div key={row.id} className="admin-order-row">
+                  <span className="admin-order-name">{row.name}</span>
+                  <label className="admin-order-input-wrap">
+                    <span className="admin-order-label">№</span>
+                    <input
+                      type="number"
+                      min={0}
+                      className="admin-input admin-order-input"
+                      value={row.sort_order}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        setOrderCategoryRows((prev) =>
+                          prev.map((r) =>
+                            r.id === row.id
+                              ? { ...r, sort_order: Number.isFinite(v) ? Math.max(0, v) : 0 }
+                              : r
+                          )
+                        );
+                      }}
+                    />
+                  </label>
+                </div>
+              ))}
             </div>
             <button
               type="button"
@@ -623,13 +611,13 @@ export default function AdminCatalog() {
 
           <div className="admin-card">
             <h2 className="admin-card-title">Порядок товаров в категории</h2>
-            <p className="admin-field-hint" style={{ marginBottom: 12 }}>
-              Выберите категорию и задайте порядок товаров цифрами (меньше — выше)
+            <p className="admin-order-hint">
+              Выберите категорию ниже, затем введите число для каждого товара. Меньше число — выше в списке.
             </p>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            <div className="admin-order-category-btns">
               <button
                 type="button"
-                className={`admin-btn admin-btn-sm ${orderSelectedCategoryId === 0 ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
+                className={`admin-btn ${orderSelectedCategoryId === 0 ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
                 onClick={() => setOrderSelectedCategoryId(orderSelectedCategoryId === 0 ? null : 0)}
               >
                 Без категории
@@ -638,7 +626,7 @@ export default function AdminCatalog() {
                 <button
                   key={c.id}
                   type="button"
-                  className={`admin-btn admin-btn-sm ${orderSelectedCategoryId === c.id ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
+                  className={`admin-btn ${orderSelectedCategoryId === c.id ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
                   onClick={() => setOrderSelectedCategoryId(orderSelectedCategoryId === c.id ? null : c.id)}
                 >
                   {c.name}
@@ -647,43 +635,31 @@ export default function AdminCatalog() {
             </div>
             {orderSelectedCategoryId !== null && (
               <>
-                <div className="admin-table-wrap">
-                  <table className="admin-table">
-                    <thead>
-                      <tr>
-                        <th className="admin-th admin-num">ID</th>
-                        <th className="admin-th">Товар</th>
-                        <th className="admin-th admin-center" style={{ width: 100 }}>Порядок</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {orderProductRows.map((row) => (
-                        <tr key={row.id} className="admin-table-row">
-                          <td className="admin-td admin-num admin-mono">{row.id}</td>
-                          <td className="admin-td">{row.name}</td>
-                          <td className="admin-td admin-center">
-                            <input
-                              type="number"
-                              min={0}
-                              className="admin-input"
-                              style={{ width: 60 }}
-                              value={row.sort_order}
-                              onChange={(e) => {
-                                const v = parseInt(e.target.value, 10);
-                                setOrderProductRows((prev) =>
-                                  prev.map((r) =>
-                                    r.id === row.id
-                                      ? { ...r, sort_order: Number.isFinite(v) ? Math.max(0, v) : 0 }
-                                      : r
-                                  )
-                                );
-                              }}
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="admin-order-list">
+                  {orderProductRows.map((row) => (
+                    <div key={row.id} className="admin-order-row">
+                      <span className="admin-order-name">{row.name}</span>
+                      <label className="admin-order-input-wrap">
+                        <span className="admin-order-label">№</span>
+                        <input
+                          type="number"
+                          min={0}
+                          className="admin-input admin-order-input"
+                          value={row.sort_order}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10);
+                            setOrderProductRows((prev) =>
+                              prev.map((r) =>
+                                r.id === row.id
+                                  ? { ...r, sort_order: Number.isFinite(v) ? Math.max(0, v) : 0 }
+                                  : r
+                              )
+                            );
+                          }}
+                        />
+                      </label>
+                    </div>
+                  ))}
                 </div>
                 <button
                   type="button"
@@ -696,7 +672,7 @@ export default function AdminCatalog() {
               </>
             )}
             {orderSelectedCategoryId !== null && orderProductRows.length === 0 && (
-              <p className="admin-field-hint">В этой категории нет товаров</p>
+              <p className="admin-order-hint">В этой категории нет товаров</p>
             )}
           </div>
         </div>

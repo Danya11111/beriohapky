@@ -140,6 +140,18 @@
   margin-bottom: 16px;
 }
 
+/* Скролл и полная видимость ссылок в блоке «Сохраненные ссылки» */
+.admin-sources-links-wrap {
+  overflow: auto;
+  max-height: min(60vh, 400px);
+  -webkit-overflow-scrolling: touch;
+}
+.admin-sources-links-wrap .admin-td-link {
+  word-break: break-all;
+  white-space: normal;
+  min-width: 140px;
+}
+
 .admin-table {
   width: 100%;
   border-collapse: collapse;
@@ -979,6 +991,79 @@
 .admin-field-hint {
   font-size: 11px;
   color: var(--text-tertiary);
+}
+
+/* Вкладка «Порядок»: читаемые размеры, понятные поля ввода */
+.admin-order-tab {
+  min-width: 0;
+}
+.admin-order-hint {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  margin-bottom: 16px;
+}
+.admin-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  max-height: 280px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.admin-order-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-secondary);
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+  min-width: 0;
+}
+.admin-order-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-order-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.admin-order-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.admin-order-input {
+  width: 56px;
+  min-width: 56px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 10px 8px;
+  -moz-appearance: textfield;
+}
+.admin-order-input::-webkit-outer-spin-button,
+.admin-order-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.admin-order-category-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.admin-order-category-btns .admin-btn {
+  font-size: 14px;
+  padding: 10px 14px;
 }
 
 .admin-quick-category {
