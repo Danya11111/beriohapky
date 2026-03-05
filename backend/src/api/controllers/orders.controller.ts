@@ -222,6 +222,22 @@ class OrdersController {
       const userBonusBalance = Number(userResult.rows[0]?.bonus_balance || 0);
       const existingPosifloraCustomerId = null;
 
+      // Источник трафика: из users.source или start_param из initData
+      const userSourceRow = await client.query<{ source: string | null }>(
+        'SELECT source FROM users WHERE id = $1',
+        [userId]
+      );
+      let orderSource = userSourceRow.rows[0]?.source ?? null;
+      const startParam = (telegramUser as { start_param?: string })?.start_param;
+      if (!orderSource && startParam) {
+        orderSource = startParam;
+        await client.query(
+          'UPDATE users SET source = $1, updated_at = NOW() WHERE id = $2 AND source IS NULL',
+          [startParam, userId]
+        );
+      }
+      if (!orderSource) orderSource = 'telegram_bot';
+
       // Resolve product data from Floria параллельно (ускоряет оформление)
       const uniqueIds = [...new Set(productIds)];
       const productById = new Map<number, Awaited<ReturnType<typeof productService.getProductById>>>();
@@ -323,6 +339,8 @@ class OrdersController {
       const deliveryExtraCost = payload.delivery.type === 'delivery' ? deliveryContext.extraCostRub : 0;
       const requiresManagerApproval = payload.delivery.type === 'delivery' ? deliveryContext.requiresManagerApproval : false;
       const deliveryTotal = deliveryCost + deliveryExtraCost;
+      // Сервисный сбор 10% от стоимости заказа (доставка не входит)
+      const serviceFee = Math.round(subtotal * 10) / 100;
 
       // Delivery snapshot: conditions at order creation (do not recalculate later)
       const isDelivery = payload.delivery.type === 'delivery';
@@ -353,11 +371,11 @@ class OrdersController {
       let promocodeCode: string | null = null;
       let promocodeDiscountType: string | null = null;
       let promocodeDiscountAmount: number = 0;
-      let totalBeforePromo = subtotal + deliveryTotal - bonusUsed;
+      let totalBeforePromo = subtotal + serviceFee + deliveryTotal - bonusUsed;
       if (config.admin.modules.promocodes && payload.promocode && String(payload.promocode).trim()) {
         const promoResult = await validatePromocode(String(payload.promocode).trim(), {
           code: String(payload.promocode).trim(),
-          subtotal,
+          subtotal: subtotal + serviceFee,
           deliveryCost: deliveryTotal,
           items: normalizedItems.map((i) => ({
             productId: i.productId,
@@ -370,7 +388,7 @@ class OrdersController {
           promocodeCode = promoResult.code ?? String(payload.promocode).trim().toUpperCase();
           promocodeDiscountType = promoResult.discountType ?? 'percent';
           promocodeDiscountAmount = promoResult.discountAmount;
-          totalBeforePromo = Math.max(0, subtotal - promocodeDiscountAmount + deliveryTotal - bonusUsed);
+          totalBeforePromo = Math.max(0, subtotal - promocodeDiscountAmount + serviceFee + deliveryTotal - bonusUsed);
         } else if (!promoResult.success && payload.promocode) {
           throw new ValidationError(promoResult.reason ?? 'Промокод недействителен');
         }
@@ -414,6 +432,7 @@ class OrdersController {
            bonus_used,
            bonus_accrued,
            subtotal,
+           service_fee,
            total,
            comment,
            recipient_name,
@@ -421,11 +440,12 @@ class OrdersController {
            card_text,
            promocode_code,
            promocode_discount_type,
-           promocode_discount_amount
+           promocode_discount_amount,
+           source
          )
          VALUES (
            $1, $2, $3, $4, $5, $6, $7, NULL, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-           $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35
+           $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37
          )
          RETURNING id, order_number, total, status, payment_status, created_at`,
         [
@@ -456,6 +476,7 @@ class OrdersController {
           bonusUsed,
           0,
           subtotal,
+          serviceFee,
           total,
           encrypt(payload.comment || null),
           encrypt(recipientName),
@@ -464,6 +485,7 @@ class OrdersController {
           promocodeCode,
           promocodeDiscountType,
           promocodeDiscountAmount,
+          orderSource,
         ]
       );
 

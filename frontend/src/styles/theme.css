@@ -1,12 +1,13 @@
 :root {
-  /* --- Palette --- */
+  /* --- Palette: розовый, белый, черный --- */
   /* Brand core */
   --color-primary: #FFF8FC;
-  --color-text: #231622;
+  --color-text: #1a1a1a;
   --color-accent: #C83F7F;
   --color-primary-dark: #B63271;
   --color-primary-light: rgba(200, 63, 127, 0.12);
-  
+  --color-black: #0d0d0d;
+
   /* Accent */
   --color-accent-light: rgba(200, 63, 127, 0.2);
   --color-accent-transparent: rgba(200, 63, 127, 0.14);
@@ -18,24 +19,24 @@
   --color-white: #FFFFFF;
 
   /* Backgrounds */
-  --bg-main: #FFF6FB;
+  --bg-main: #FFFFFF;
   --bg-surface: #FFFFFF;
-  --bg-secondary: #F9E5F1;
+  --bg-secondary: #FFF8FC;
   --bg-input: rgba(46, 26, 43, 0.08);
-  --bg-glass: rgba(255, 255, 255, 0.82);
+  --bg-glass: rgba(255, 255, 255, 0.92);
   --bg-overlay: rgba(0, 0, 0, 0.45);
 
   /* Text */
-  --text-primary: var(--color-text);
-  --text-secondary: rgba(35, 22, 34, 0.72);
-  --text-tertiary: rgba(35, 22, 34, 0.52);
+  --text-primary: #1a1a1a;
+  --text-secondary: rgba(13, 13, 13, 0.72);
+  --text-tertiary: rgba(13, 13, 13, 0.52);
   --text-on-accent: #FFFFFF;
   --text-price: var(--color-text);
 
   /* Borders & disabled */
-  --border-light: rgba(200, 63, 127, 0.12);
-  --border-soft: rgba(200, 63, 127, 0.22);
-  --border-strong: rgba(35, 22, 34, 0.28);
+  --border-light: rgba(200, 63, 127, 0.18);
+  --border-soft: rgba(200, 63, 127, 0.28);
+  --border-strong: rgba(13, 13, 13, 0.2);
   --bg-disabled: rgba(35, 22, 34, 0.12);
   --text-disabled: rgba(35, 22, 34, 0.5);
 

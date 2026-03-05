@@ -9,6 +9,8 @@ export interface TelegramInitDataPayload {
   hash?: string;
   chat_instance?: string;
   query_id?: string;
+  /** Из ?start= при переходе в бота, передаётся в initData при открытии Mini App */
+  start_param?: string;
 }
 
 function safeJsonParse<T>(value: string): T | null {
@@ -155,12 +157,18 @@ export function parseTelegramWebAppData(initData: string): TelegramInitDataPaylo
     const authDateRaw = urlParams.get('auth_date');
     const authDate = authDateRaw ? parseInt(authDateRaw, 10) : undefined;
 
+    const startParamRaw = urlParams.get('start_param');
+    const startParam = typeof startParamRaw === 'string' && startParamRaw.trim()
+      ? startParamRaw.trim().slice(0, 50).replace(/[^a-z0-9_-]/gi, '_').toLowerCase()
+      : undefined;
+
     return {
       user: userStr ? parseTelegramUserParam(userStr) : undefined,
       auth_date: Number.isFinite(authDate as number) ? authDate : undefined,
       hash: urlParams.get('hash') || undefined,
       chat_instance: urlParams.get('chat_instance') || undefined,
       query_id: urlParams.get('query_id') || undefined,
+      start_param: startParam || undefined,
     };
   } catch (error) {
     logger.error('Error parsing Telegram WebApp data:', error);

@@ -70,7 +70,7 @@ async function sendWelcomeAndSupportToTelegramUser(telegramId: number, firstName
     const welcomeMessage = formatMessage(customerData.botMessages.existingUserWelcome, {
       name: firstName,
       phone: customerData.contacts.phone,
-      channelUrl: channelUrl || 'https://t.me/flowerscheb',
+      channelUrl: channelUrl || 'https://t.me/beriohapky21',
     });
 
     const isHttps = config.telegram.webappUrl.startsWith('https://');

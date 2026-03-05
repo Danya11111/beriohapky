@@ -394,11 +394,12 @@ export default function CheckoutPage() {
     setPromocodeApplied(null);
     try {
       const subtotal = getTotal();
+      const serviceFeeForValidate = Math.round(subtotal * 10) / 100;
       const deliveryCostForValidate =
         formData.deliveryType === 'delivery' && deliveryContext
           ? deliveryContext.deliveryCostRub + deliveryContext.extraCostRub
           : 0;
-      const tryOnce = async () => apiValidatePromocode(code, subtotal, deliveryCostForValidate);
+      const tryOnce = async () => apiValidatePromocode(code, subtotal + serviceFeeForValidate, deliveryCostForValidate);
       let result = await tryOnce();
       // UX hardening: during deploy/network flaps first request can fail; retry once automatically.
       if (!result.success && result.reason && /позже|не удалось|ошибка/i.test(result.reason)) {
@@ -417,6 +418,7 @@ export default function CheckoutPage() {
       const status = isAxios ? err.response?.status : undefined;
       const transient = status == null || status >= 500;
       const subtotal = getTotal();
+      const serviceFeeForValidate = Math.round(subtotal * 10) / 100;
       const deliveryCostForValidate =
         formData.deliveryType === 'delivery' && deliveryContext
           ? deliveryContext.deliveryCostRub + deliveryContext.extraCostRub
@@ -424,7 +426,7 @@ export default function CheckoutPage() {
       if (transient) {
         try {
           await new Promise((r) => setTimeout(r, 250));
-          const result = await apiValidatePromocode(code, subtotal, deliveryCostForValidate);
+          const result = await apiValidatePromocode(code, subtotal + serviceFeeForValidate, deliveryCostForValidate);
           setPromocodeApplied(result);
           if (result.success) {
             const next = { ...formData, promocode: result.code || code };
@@ -435,7 +437,7 @@ export default function CheckoutPage() {
           setPromocodeApplied({
             success: false,
             discountAmount: 0,
-            finalPrice: subtotal + deliveryCostForValidate,
+            finalPrice: subtotal + serviceFeeForValidate + deliveryCostForValidate,
             reason: extractApiErrorMessage(err2) || 'Не удалось проверить промокод',
           });
         }
@@ -443,7 +445,7 @@ export default function CheckoutPage() {
         setPromocodeApplied({
           success: false,
           discountAmount: 0,
-          finalPrice: subtotal + deliveryCostForValidate,
+          finalPrice: subtotal + serviceFeeForValidate + deliveryCostForValidate,
           reason: extractApiErrorMessage(err) || 'Не удалось проверить промокод',
         });
       }
@@ -910,11 +912,12 @@ export default function CheckoutPage() {
 
   const isOrderLocked = orderId !== null;
   const cartSubtotal = getTotal();
+  const serviceFee = Math.round(cartSubtotal * 10) / 100;
   const deliveryCost =
     formData.deliveryType === 'delivery' && deliveryContext
       ? deliveryContext.deliveryCostRub + deliveryContext.extraCostRub
       : 0;
-  const effectiveSubtotal = cartSubtotal + (Number.isFinite(deliveryCost) ? deliveryCost : 0);
+  const effectiveSubtotal = cartSubtotal + serviceFee + (Number.isFinite(deliveryCost) ? deliveryCost : 0);
   const bonusBalance = Number(me?.bonus?.balance || 0);
   const maxBonusToUse = bonusEligibility?.maxToUse ?? 0;
   const bonusesApplied = formData.useBonuses ? maxBonusToUse : 0;
@@ -1862,6 +1865,12 @@ export default function CheckoutPage() {
             <span>Товары</span>
             <span>{cartSubtotal.toLocaleString('ru-RU')} ₽</span>
           </div>
+          {serviceFee > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', color: 'var(--text-secondary)' }}>
+              <span>Сервисный сбор 10%</span>
+              <span>{serviceFee.toLocaleString('ru-RU')} ₽</span>
+            </div>
+          )}
           {deliveryCost > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', color: 'var(--text-secondary)' }}>
               <span>{deliveryCopy.labelDeliveryCost}</span>

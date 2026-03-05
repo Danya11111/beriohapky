@@ -25,7 +25,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
   touch-action: pan-y;
-  background: radial-gradient(circle at top right, rgba(240, 188, 217, 0.42), transparent 45%), var(--bg-main);
+  background: radial-gradient(circle at top right, rgba(200, 63, 127, 0.06), transparent 50%), var(--bg-main);
 }
 
 /* Utilities */

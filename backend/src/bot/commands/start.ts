@@ -115,16 +115,28 @@ export async function handleStart(ctx: Context): Promise<void> {
 
     if (existingUser.rows.length === 0) {
       const name = [user.first_name, user.last_name].filter(Boolean).join(' ').trim() || null;
+      const sourceForNew = startPayload && !startPayload.toLowerCase().startsWith('support')
+        ? startPayload.slice(0, 50).replace(/[^a-z0-9_-]/gi, '_').toLowerCase() || null
+        : null;
       await db.query(
-        `INSERT INTO users (telegram_id, telegram_username, name, updated_at)
-         VALUES ($1, $2, $3, NOW())
+        `INSERT INTO users (telegram_id, telegram_username, name, source, updated_at)
+         VALUES ($1, $2, $3, $4, NOW())
          ON CONFLICT (telegram_id) DO NOTHING`,
-        [userId, user.username || null, name]
+        [userId, user.username || null, name, sourceForNew]
       );
       existingUser = await db.query(
         'SELECT id, privacy_policy_accepted_at FROM users WHERE telegram_id = $1',
         [userId]
       );
+    } else if (startPayload && !startPayload.toLowerCase().startsWith('support')) {
+      const sourceVal = startPayload.slice(0, 50).replace(/[^a-z0-9_-]/gi, '_').toLowerCase();
+      if (sourceVal) {
+        await db.query(
+          `UPDATE users SET source = $1, updated_at = NOW()
+           WHERE telegram_id = $2 AND (source IS NULL OR source = 'telegram_bot')`,
+          [sourceVal, userId]
+        );
+      }
     }
 
     const privacyAccepted = existingUser.rows[0]?.privacy_policy_accepted_at != null;

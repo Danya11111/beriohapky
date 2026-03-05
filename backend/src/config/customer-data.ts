@@ -19,7 +19,7 @@ export const customerData = {
   /** Ссылки для отслеживания источников трафика. Формат: https://t.me/<botUsername>?start=<code> */
   trafficSources: {
     /** Имя бота в Telegram (без @). Переопределяется через BOT_USERNAME в .env */
-    botUsername: (typeof process !== 'undefined' && process.env?.BOT_USERNAME) || 'beriohapkubot',
+    botUsername: (typeof process !== 'undefined' && process.env?.BOT_USERNAME) || 'beriohapkybot',
     sources: [
       { code: 'vk', label: 'ВКонтакте', hint: 'Посты, реклама, группа' },
       { code: 'tg', label: 'TG-канал', hint: 'Посты в канале, закреплённая ссылка' },
@@ -40,7 +40,7 @@ export const customerData = {
     address: 'г. Чебоксары, ул. Калинина, 86',
     workHours: 'ежедневно 09:00–20:00',
     social: {
-      telegram: 'https://t.me/beriohapky',
+      telegram: 'https://t.me/beriohapky21',
       instagram: 'https://www.instagram.com/beriohapky?igsh=MWx0anFyMG12bXd1Yw==',
       vk: '',
     },
@@ -53,7 +53,7 @@ export const customerData = {
   delivery: {
     city: 'Чебоксары',
     /** Ссылка на канал для кнопки «Перейти в канал» */
-    channelUrl: 'https://t.me/beriohapky',
+    channelUrl: 'https://t.me/beriohapky21',
     zones: [
       { name: 'Чебоксары', price: '350 ₽', priceRub: 350 },
       { name: 'Новочебоксарск', price: '400 ₽', priceRub: 400 },

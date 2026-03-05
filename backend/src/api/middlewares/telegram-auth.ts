@@ -15,6 +15,7 @@ const headerSchema = Joi.object({
 }).unknown(true);
 
 const payloadSchema = Joi.object({
+  start_param: Joi.string().trim().max(50).optional(),
   user: Joi.object({
     id: Joi.number().integer().positive().required(),
     is_bot: Joi.boolean().optional(),
@@ -216,8 +217,14 @@ export async function telegramAuthMiddleware(req: Request, _res: Response, next:
       }
     }
 
+    const startParam = typeof validatedPayload.start_param === 'string' && validatedPayload.start_param.trim()
+      ? validatedPayload.start_param.trim().slice(0, 50).replace(/[^a-z0-9_-]/gi, '_').toLowerCase()
+      : undefined;
     Object.defineProperty(req, 'user', {
-      value: Object.freeze(validatedPayload.user),
+      value: Object.freeze({
+        ...validatedPayload.user,
+        start_param: startParam,
+      }),
       writable: false,
       configurable: false,
     });

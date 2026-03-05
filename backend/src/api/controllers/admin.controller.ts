@@ -213,7 +213,7 @@ export const adminController = {
               code: s.code,
               label: s.label,
               hint: s.hint || '',
-              url: `https://t.me/${(customerData as any).trafficSources.botUsername}?start=${s.code}`,
+              url: `https://t.me/${(customerData as any).trafficSources.botUsername}?start=${encodeURIComponent(s.code)}`,
             }))
           : [],
       })
