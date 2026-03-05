@@ -97,18 +97,19 @@ export default function AdminCatalog() {
   const [categoryProductSearch, setCategoryProductSearch] = useState('');
   const [showOnlyUncategorized, setShowOnlyUncategorized] = useState(false);
 
-  // Order tab
+  // Order tab: -1 = Все товары, 0 = Без категории, >0 = category id
   const [orderSelectedCategoryId, setOrderSelectedCategoryId] = useState<number | null>(null);
   const [orderCategoryRows, setOrderCategoryRows] = useState<Array<{ id: number; name: string; sort_order: number }>>([]);
-  const [orderProductRows, setOrderProductRows] = useState<Array<{ id: number; name: string; sort_order: number }>>([]);
+  const [orderProductRows, setOrderProductRows] = useState<Array<{ id: number; name: string; sort_order: number; images: string[] }>>([]);
   const [orderSaving, setOrderSaving] = useState(false);
+  const ORDER_ALL = -1;
 
   useEffect(() => {
     fetchCategories();
     fetchProducts();
   }, [activeTab]);
 
-  // Sync order rows when data or selection changes
+  // Sync order rows when data or selection changes. Initial order: sort_order, then id.
   useEffect(() => {
     if (activeTab === 'order') {
       setOrderCategoryRows(
@@ -116,18 +117,23 @@ export default function AdminCatalog() {
       );
       if (orderSelectedCategoryId === null) {
         setOrderProductRows([]);
-      } else if (orderSelectedCategoryId === 0) {
-        // Без категории — товары с category_id = null/undefined
-        const uncat = products
-          .filter((p) => p.category_id == null)
-          .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-        setOrderProductRows(uncat.map((p) => ({ id: p.id, name: p.name, sort_order: p.sort_order ?? 0 })));
       } else {
-        const catProducts = products
-          .filter((p) => p.category_id === orderSelectedCategoryId)
-          .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+        let list: Product[];
+        if (orderSelectedCategoryId === ORDER_ALL) {
+          list = [...products];
+        } else if (orderSelectedCategoryId === 0) {
+          list = products.filter((p) => p.category_id == null);
+        } else {
+          list = products.filter((p) => p.category_id === orderSelectedCategoryId);
+        }
+        const sorted = list.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id - b.id);
         setOrderProductRows(
-          catProducts.map((p) => ({ id: p.id, name: p.name, sort_order: p.sort_order ?? 0 }))
+          sorted.map((p, i) => ({
+            id: p.id,
+            name: p.name,
+            sort_order: i,
+            images: p.images || [],
+          }))
         );
       }
     }
@@ -196,7 +202,7 @@ export default function AdminCatalog() {
     setOrderSaving(true);
     try {
       await apiClient.put('/api/admin/catalog/categories/reorder', {
-        items: orderCategoryRows.map((r) => ({ id: r.id, sort_order: r.sort_order })),
+        items: orderCategoryRows.map((r, i) => ({ id: r.id, sort_order: i })),
       });
       fetchCategories();
     } catch (e) {
@@ -211,7 +217,7 @@ export default function AdminCatalog() {
     setOrderSaving(true);
     try {
       await apiClient.put('/api/admin/catalog/products/reorder', {
-        items: orderProductRows.map((r) => ({ id: r.id, sort_order: r.sort_order })),
+        items: orderProductRows.map((r, i) => ({ id: r.id, sort_order: i })),
       });
       fetchProducts();
     } catch (e) {
@@ -219,6 +225,40 @@ export default function AdminCatalog() {
     } finally {
       setOrderSaving(false);
     }
+  };
+
+  const moveOrderRow = <T extends { id: number; sort_order: number }>(
+    rows: T[],
+    index: number,
+    direction: 'up' | 'down'
+  ): T[] => {
+    const next = [...rows];
+    const swapIdx = direction === 'up' ? index - 1 : index + 1;
+    if (swapIdx < 0 || swapIdx >= next.length) return rows;
+    [next[index], next[swapIdx]] = [next[swapIdx], next[index]];
+    return next.map((r, i) => ({ ...r, sort_order: i })) as T[];
+  };
+
+  const setOrderProductRowPosition = (rowId: number, newPos: number) => {
+    const idx = orderProductRows.findIndex((r) => r.id === rowId);
+    if (idx < 0) return;
+    const pos = Math.max(0, Math.min(newPos, orderProductRows.length - 1));
+    if (pos === idx) return;
+    const next = [...orderProductRows];
+    const [item] = next.splice(idx, 1);
+    next.splice(pos, 0, item);
+    setOrderProductRows(next.map((r, i) => ({ ...r, sort_order: i })));
+  };
+
+  const setOrderCategoryRowPosition = (rowId: number, newPos: number) => {
+    const idx = orderCategoryRows.findIndex((r) => r.id === rowId);
+    if (idx < 0) return;
+    const pos = Math.max(0, Math.min(newPos, orderCategoryRows.length - 1));
+    if (pos === idx) return;
+    const next = [...orderCategoryRows];
+    const [item] = next.splice(idx, 1);
+    next.splice(pos, 0, item);
+    setOrderCategoryRows(next.map((r, i) => ({ ...r, sort_order: i })));
   };
 
   const getFilteredCategoryProducts = () => {
@@ -571,31 +611,46 @@ export default function AdminCatalog() {
           <div className="admin-card" style={{ marginBottom: 20 }}>
             <h2 className="admin-card-title">Порядок категорий</h2>
             <p className="admin-order-hint">
-              Задайте порядок категорий в каталоге. Меньше число — выше в списке. Введите число в поле рядом с категорией.
+              Порядок категорий: число или стрелки ↑↓. При сдвиге товары ниже спускаются.
             </p>
             <div className="admin-order-list">
-              {orderCategoryRows.map((row) => (
-                <div key={row.id} className="admin-order-row">
+              {orderCategoryRows.map((row, idx) => (
+                <div key={row.id} className="admin-order-row admin-order-row-compact">
                   <span className="admin-order-name">{row.name}</span>
                   <label className="admin-order-input-wrap">
                     <span className="admin-order-label">№</span>
                     <input
                       type="number"
                       min={0}
-                      className="admin-input admin-order-input"
+                      max={orderCategoryRows.length - 1}
+                      className="admin-input admin-order-input admin-order-input-sm"
                       value={row.sort_order}
                       onChange={(e) => {
                         const v = parseInt(e.target.value, 10);
-                        setOrderCategoryRows((prev) =>
-                          prev.map((r) =>
-                            r.id === row.id
-                              ? { ...r, sort_order: Number.isFinite(v) ? Math.max(0, v) : 0 }
-                              : r
-                          )
-                        );
+                        if (Number.isFinite(v)) setOrderCategoryRowPosition(row.id, v);
                       }}
                     />
                   </label>
+                  <div className="admin-order-arrows">
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary admin-btn-sm admin-order-arrow"
+                      disabled={idx === 0}
+                      onClick={() => setOrderCategoryRows((prev) => moveOrderRow(prev, idx, 'up'))}
+                      title="Выше"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-secondary admin-btn-sm admin-order-arrow"
+                      disabled={idx === orderCategoryRows.length - 1}
+                      onClick={() => setOrderCategoryRows((prev) => moveOrderRow(prev, idx, 'down'))}
+                      title="Ниже"
+                    >
+                      ↓
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -612,9 +667,16 @@ export default function AdminCatalog() {
           <div className="admin-card">
             <h2 className="admin-card-title">Порядок товаров в категории</h2>
             <p className="admin-order-hint">
-              Выберите категорию ниже, затем введите число для каждого товара. Меньше число — выше в списке.
+              Выберите категорию. Порядок: число или стрелки ↑↓. При сдвиге остальные опускаются.
             </p>
             <div className="admin-order-category-btns">
+              <button
+                type="button"
+                className={`admin-btn ${orderSelectedCategoryId === ORDER_ALL ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
+                onClick={() => setOrderSelectedCategoryId(orderSelectedCategoryId === ORDER_ALL ? null : ORDER_ALL)}
+              >
+                Все товары
+              </button>
               <button
                 type="button"
                 className={`admin-btn ${orderSelectedCategoryId === 0 ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
@@ -635,29 +697,53 @@ export default function AdminCatalog() {
             </div>
             {orderSelectedCategoryId !== null && (
               <>
-                <div className="admin-order-list">
-                  {orderProductRows.map((row) => (
-                    <div key={row.id} className="admin-order-row">
-                      <span className="admin-order-name">{row.name}</span>
+                <div className="admin-order-list admin-order-products">
+                  {orderProductRows.map((row, idx) => (
+                    <div key={row.id} className="admin-order-row admin-order-product-row">
+                      <div className="admin-order-product-thumb">
+                        {row.images?.[0] ? (
+                          <img src={resolveImageUrl(row.images[0])} alt="" />
+                        ) : (
+                          <div className="admin-order-product-thumb-placeholder" />
+                        )}
+                      </div>
+                      <div className="admin-order-product-info">
+                        <span className="admin-order-product-name">{row.name}</span>
+                      </div>
                       <label className="admin-order-input-wrap">
                         <span className="admin-order-label">№</span>
                         <input
                           type="number"
                           min={0}
-                          className="admin-input admin-order-input"
+                          max={orderProductRows.length - 1}
+                          className="admin-input admin-order-input admin-order-input-sm"
                           value={row.sort_order}
                           onChange={(e) => {
                             const v = parseInt(e.target.value, 10);
-                            setOrderProductRows((prev) =>
-                              prev.map((r) =>
-                                r.id === row.id
-                                  ? { ...r, sort_order: Number.isFinite(v) ? Math.max(0, v) : 0 }
-                                  : r
-                              )
-                            );
+                            if (Number.isFinite(v)) setOrderProductRowPosition(row.id, v);
                           }}
                         />
                       </label>
+                      <div className="admin-order-arrows">
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm admin-order-arrow"
+                          disabled={idx === 0}
+                          onClick={() => setOrderProductRows((prev) => moveOrderRow(prev, idx, 'up'))}
+                          title="Выше"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-btn admin-btn-secondary admin-btn-sm admin-order-arrow"
+                          disabled={idx === orderProductRows.length - 1}
+                          onClick={() => setOrderProductRows((prev) => moveOrderRow(prev, idx, 'down'))}
+                          title="Ниже"
+                        >
+                          ↓
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
