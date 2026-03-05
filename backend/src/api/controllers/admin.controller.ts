@@ -448,9 +448,11 @@ export const adminController = {
     }));
 
     // Source performance for "Источники" tab:
-    // transitions are not tracked yet in DB, return 0 placeholders for UI compatibility.
+    // transitions = users who came from this source (opened bot via ?start=... link)
     const sourcePerfResult = await db.query<{
       source: string;
+      transitions_period: string;
+      transitions_total: string;
       orders_period: string;
       revenue_period: string;
       orders_total: string;
@@ -472,17 +474,35 @@ export const adminController = {
          WHERE 1=1${PAID_ORDERS_WHERE}
          GROUP BY COALESCE(source, 'unknown')
        ),
+       transitions_period AS (
+         SELECT COALESCE(source, 'unknown') AS source, COUNT(*)::text AS cnt
+         FROM users
+         WHERE source IS NOT NULL AND source != 'telegram_bot'
+           AND created_at::date >= $1::date AND created_at::date <= $2::date
+         GROUP BY COALESCE(source, 'unknown')
+       ),
+       transitions_total AS (
+         SELECT COALESCE(source, 'unknown') AS source, COUNT(*)::text AS cnt
+         FROM users
+         WHERE source IS NOT NULL AND source != 'telegram_bot'
+         GROUP BY COALESCE(source, 'unknown')
+       ),
        all_sources AS (
          SELECT source FROM period_paid
-         UNION
-         SELECT source FROM total_paid
+         UNION SELECT source FROM total_paid
+         UNION SELECT source FROM transitions_period
+         UNION SELECT source FROM transitions_total
        )
        SELECT s.source,
+              COALESCE(trp.cnt, '0') AS transitions_period,
+              COALESCE(trt.cnt, '0') AS transitions_total,
               COALESCE(pp.orders_period, '0') AS orders_period,
               COALESCE(pp.revenue_period, '0') AS revenue_period,
               COALESCE(tp.orders_total, '0') AS orders_total,
               COALESCE(tp.revenue_total, '0') AS revenue_total
        FROM all_sources s
+       LEFT JOIN transitions_period trp ON trp.source = s.source
+       LEFT JOIN transitions_total trt ON trt.source = s.source
        LEFT JOIN period_paid pp ON pp.source = s.source
        LEFT JOIN total_paid tp ON tp.source = s.source
        ORDER BY s.source ASC`,
@@ -490,8 +510,8 @@ export const adminController = {
     );
     const sourcePerformance = sourcePerfResult.rows.map((r) => ({
       source: r.source,
-      transitionsPeriod: 0,
-      transitionsTotal: 0,
+      transitionsPeriod: parseInt(r.transitions_period, 10) || 0,
+      transitionsTotal: parseInt(r.transitions_total, 10) || 0,
       ordersPeriod: parseInt(r.orders_period, 10) || 0,
       ordersTotal: parseInt(r.orders_total, 10) || 0,
       revenuePeriod: parseFloat(r.revenue_period) || 0,

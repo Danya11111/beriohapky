@@ -149,6 +149,20 @@ class UsersController {
     }
 
     const userRow = await upsertUserFromTelegram(telegramUser);
+
+    // Сохраняем источник трафика при первом открытии Mini App по ссылке ?start=xxx
+    const startParam = (telegramUser as { start_param?: string })?.start_param;
+    if (startParam && !startParam.toLowerCase().startsWith('support')) {
+      const sourceVal = startParam.slice(0, 50).replace(/[^a-z0-9_-]/gi, '_').toLowerCase();
+      if (sourceVal) {
+        await db.query(
+          `UPDATE users SET source = $1, updated_at = NOW()
+           WHERE telegram_id = $2 AND (source IS NULL OR source = 'telegram_bot')`,
+          [sourceVal, telegramUser.id]
+        );
+      }
+    }
+
     const loyalty = await getLoyaltyInfoByTelegramId(telegramUser.id);
     const welcomeBonusClaimed = await getWelcomeBonusClaimed(telegramUser.id);
 
