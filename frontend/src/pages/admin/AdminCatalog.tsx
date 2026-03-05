@@ -82,7 +82,7 @@ async function prepareImageForUpload(file: File): Promise<{ dataBase64: string; 
 const emptyCompositionRow = { name: '', quantity: 1 };
 
 export default function AdminCatalog() {
-  const [activeTab, setActiveTab] = useState<'products' | 'categories'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'order'>('products');
   
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -97,10 +97,41 @@ export default function AdminCatalog() {
   const [categoryProductSearch, setCategoryProductSearch] = useState('');
   const [showOnlyUncategorized, setShowOnlyUncategorized] = useState(false);
 
+  // Order tab
+  const [orderSelectedCategoryId, setOrderSelectedCategoryId] = useState<number | null>(null);
+  const [orderCategoryRows, setOrderCategoryRows] = useState<Array<{ id: number; name: string; sort_order: number }>>([]);
+  const [orderProductRows, setOrderProductRows] = useState<Array<{ id: number; name: string; sort_order: number }>>([]);
+  const [orderSaving, setOrderSaving] = useState(false);
+
   useEffect(() => {
     fetchCategories();
     fetchProducts();
   }, [activeTab]);
+
+  // Sync order rows when data or selection changes
+  useEffect(() => {
+    if (activeTab === 'order') {
+      setOrderCategoryRows(
+        categories.map((c) => ({ id: c.id, name: c.name, sort_order: c.sort_order ?? 0 }))
+      );
+      if (orderSelectedCategoryId === null) {
+        setOrderProductRows([]);
+      } else if (orderSelectedCategoryId === 0) {
+        // Без категории — товары с category_id = null/undefined
+        const uncat = products
+          .filter((p) => p.category_id == null)
+          .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+        setOrderProductRows(uncat.map((p) => ({ id: p.id, name: p.name, sort_order: p.sort_order ?? 0 })));
+      } else {
+        const catProducts = products
+          .filter((p) => p.category_id === orderSelectedCategoryId)
+          .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+        setOrderProductRows(
+          catProducts.map((p) => ({ id: p.id, name: p.name, sort_order: p.sort_order ?? 0 }))
+        );
+      }
+    }
+  }, [activeTab, categories, products, orderSelectedCategoryId]);
 
   const fetchCategories = async () => {
     try {
@@ -114,7 +145,8 @@ export default function AdminCatalog() {
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get<{ success: true; data: { items: Product[] } }>('/api/admin/catalog/products?limit=100');
+      const limit = activeTab === 'order' ? 500 : 100;
+      const res = await apiClient.get<{ success: true; data: { items: Product[] } }>(`/api/admin/catalog/products?limit=${limit}`);
       setProducts(res.data?.data?.items || []);
     } catch (e) {
       setError('Не удалось загрузить товары');
@@ -157,6 +189,35 @@ export default function AdminCatalog() {
       fetchCategories();
     } catch (e) {
       alert(getApiErrorMessage(e, 'Ошибка при удалении'));
+    }
+  };
+
+  const handleSaveCategoryOrder = async () => {
+    setOrderSaving(true);
+    try {
+      await apiClient.put('/api/admin/catalog/categories/reorder', {
+        items: orderCategoryRows.map((r) => ({ id: r.id, sort_order: r.sort_order })),
+      });
+      fetchCategories();
+    } catch (e) {
+      alert(getApiErrorMessage(e, 'Ошибка при сохранении порядка категорий'));
+    } finally {
+      setOrderSaving(false);
+    }
+  };
+
+  const handleSaveProductOrder = async () => {
+    if (orderSelectedCategoryId === null) return;
+    setOrderSaving(true);
+    try {
+      await apiClient.put('/api/admin/catalog/products/reorder', {
+        items: orderProductRows.map((r) => ({ id: r.id, sort_order: r.sort_order })),
+      });
+      fetchProducts();
+    } catch (e) {
+      alert(getApiErrorMessage(e, 'Ошибка при сохранении порядка товаров'));
+    } finally {
+      setOrderSaving(false);
     }
   };
 
@@ -279,6 +340,12 @@ export default function AdminCatalog() {
           onClick={() => setActiveTab('categories')}
         >
           Категории
+        </button>
+        <button 
+          className={`admin-btn ${activeTab === 'order' ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
+          onClick={() => setActiveTab('order')}
+        >
+          Порядок
         </button>
       </div>
 
@@ -495,6 +562,142 @@ export default function AdminCatalog() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'order' && (
+        <div>
+          <div className="admin-card" style={{ marginBottom: 20 }}>
+            <h2 className="admin-card-title">Порядок категорий</h2>
+            <p className="admin-field-hint" style={{ marginBottom: 12 }}>
+              Задайте порядок категорий в каталоге (меньше число — выше в списке)
+            </p>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th className="admin-th admin-num">№</th>
+                    <th className="admin-th">Категория</th>
+                    <th className="admin-th admin-center" style={{ width: 100 }}>Порядок</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orderCategoryRows.map((row) => (
+                    <tr key={row.id} className="admin-table-row">
+                      <td className="admin-td admin-num admin-mono">{row.id}</td>
+                      <td className="admin-td">{row.name}</td>
+                      <td className="admin-td admin-center">
+                        <input
+                          type="number"
+                          min={0}
+                          className="admin-input"
+                          style={{ width: 60 }}
+                          value={row.sort_order}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10);
+                            setOrderCategoryRows((prev) =>
+                              prev.map((r) =>
+                                r.id === row.id
+                                  ? { ...r, sort_order: Number.isFinite(v) ? Math.max(0, v) : 0 }
+                                  : r
+                              )
+                            );
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <button
+              type="button"
+              className="admin-btn admin-btn-primary"
+              onClick={handleSaveCategoryOrder}
+              disabled={orderSaving || orderCategoryRows.length === 0}
+            >
+              {orderSaving ? 'Сохранение…' : 'Сохранить порядок категорий'}
+            </button>
+          </div>
+
+          <div className="admin-card">
+            <h2 className="admin-card-title">Порядок товаров в категории</h2>
+            <p className="admin-field-hint" style={{ marginBottom: 12 }}>
+              Выберите категорию и задайте порядок товаров цифрами (меньше — выше)
+            </p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+              <button
+                type="button"
+                className={`admin-btn admin-btn-sm ${orderSelectedCategoryId === 0 ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
+                onClick={() => setOrderSelectedCategoryId(orderSelectedCategoryId === 0 ? null : 0)}
+              >
+                Без категории
+              </button>
+              {categories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`admin-btn admin-btn-sm ${orderSelectedCategoryId === c.id ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
+                  onClick={() => setOrderSelectedCategoryId(orderSelectedCategoryId === c.id ? null : c.id)}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+            {orderSelectedCategoryId !== null && (
+              <>
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th className="admin-th admin-num">ID</th>
+                        <th className="admin-th">Товар</th>
+                        <th className="admin-th admin-center" style={{ width: 100 }}>Порядок</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orderProductRows.map((row) => (
+                        <tr key={row.id} className="admin-table-row">
+                          <td className="admin-td admin-num admin-mono">{row.id}</td>
+                          <td className="admin-td">{row.name}</td>
+                          <td className="admin-td admin-center">
+                            <input
+                              type="number"
+                              min={0}
+                              className="admin-input"
+                              style={{ width: 60 }}
+                              value={row.sort_order}
+                              onChange={(e) => {
+                                const v = parseInt(e.target.value, 10);
+                                setOrderProductRows((prev) =>
+                                  prev.map((r) =>
+                                    r.id === row.id
+                                      ? { ...r, sort_order: Number.isFinite(v) ? Math.max(0, v) : 0 }
+                                      : r
+                                  )
+                                );
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-primary"
+                  onClick={handleSaveProductOrder}
+                  disabled={orderSaving || orderProductRows.length === 0}
+                >
+                  {orderSaving ? 'Сохранение…' : 'Сохранить порядок товаров'}
+                </button>
+              </>
+            )}
+            {orderSelectedCategoryId !== null && orderProductRows.length === 0 && (
+              <p className="admin-field-hint">В этой категории нет товаров</p>
+            )}
           </div>
         </div>
       )}

@@ -2563,7 +2563,7 @@ export default function CheckoutPage() {
                 </div>
                 {paymentStatus === 'rejected' && (
                   <div style={{ marginTop: '8px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-                    Если оплата была проведена, свяжитесь с менеджером: {customerConfig?.managerPhone || '+7 900 000-00-00'}
+                    Открыта тема в поддержке. Напишите «Оплата не прошла» в чат бота — менеджер ответит там же.
                   </div>
                 )}
               </div>

@@ -9,6 +9,7 @@ import {
   clearSupportSession,
   closeTicket,
   getOpenTicketByTelegramId,
+  openPaymentRejectedTopic,
   setSupportPending,
 } from '../support/support.service';
 import { customerData } from '../../config/customer-data';
@@ -647,6 +648,26 @@ export async function handleCallback(ctx: Context): Promise<void> {
       const createdAt = new Date(orderDetails.created_at);
       const formattedTime = createdAt.toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
 
+      let rejectExtra = '';
+      if (action === 'reject') {
+        try {
+          const { topicOpened } = await openPaymentRejectedTopic(
+            ctx.telegram,
+            Number(orderDetails.telegram_id),
+            orderDetails.order_number
+          );
+          if (topicOpened) {
+            rejectExtra = '\n\nОткрыта тема в поддержке. Напишите в чат бота — менеджер ответит там же.';
+          }
+        } catch (err) {
+          logger.warn('Failed to open payment-rejected support topic', {
+            orderId,
+            telegramId: orderDetails.telegram_id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
       const message =
         `${action === 'confirm' ? '✅ Оплата подтверждена!' : '❌ Оплата не прошла.'}\n\n` +
         `📦 Заказ #${orderDetails.order_number}\n` +
@@ -657,7 +678,7 @@ export async function handleCallback(ctx: Context): Promise<void> {
         `🕒 Время оформления: ${formattedTime}\n` +
         (action === 'confirm'
           ? '\nОплата завершена, чек сформирован. Спасибо за заказ!'
-          : `\nЕсли оплата была проведена, свяжитесь с менеджером: ${config.support.managerPhone}`);
+          : `\nСоздана тема в поддержке с сообщением «Оплата не прошла».${rejectExtra}`);
 
       await ctx.telegram.sendMessage(Number(orderDetails.telegram_id), message);
     }

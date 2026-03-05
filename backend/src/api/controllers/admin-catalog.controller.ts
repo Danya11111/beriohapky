@@ -139,6 +139,34 @@ export const adminCatalogController = {
     res.json(buildSuccessResponse({ success: true }));
   },
 
+  async reorderCategories(req: Request, res: Response): Promise<void> {
+    const { items } = req.body as { items?: Array<{ id: number; sort_order: number }> };
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new ValidationError('items array is required');
+    }
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      for (const { id, sort_order } of items) {
+        const idNum = Number(id);
+        const orderNum = Number(sort_order);
+        if (!Number.isInteger(idNum) || idNum <= 0) continue;
+        const order = Number.isFinite(orderNum) ? Math.max(0, Math.floor(orderNum)) : 0;
+        await client.query(
+          'UPDATE categories SET sort_order = $1, updated_at = NOW() WHERE id = $2',
+          [order, idNum]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    res.json(buildSuccessResponse({ success: true }));
+  },
+
   // Products
   async getProducts(req: Request, res: Response): Promise<void> {
     const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
@@ -257,6 +285,34 @@ export const adminCatalogController = {
     const id = parseInt(req.params.id, 10);
     const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING id', [id]);
     if (result.rowCount === 0) throw new NotFoundError('Product not found');
+    res.json(buildSuccessResponse({ success: true }));
+  },
+
+  async reorderProducts(req: Request, res: Response): Promise<void> {
+    const { items } = req.body as { items?: Array<{ id: number; sort_order: number }> };
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new ValidationError('items array is required');
+    }
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      for (const { id, sort_order } of items) {
+        const idNum = Number(id);
+        const orderNum = Number(sort_order);
+        if (!Number.isInteger(idNum) || idNum <= 0) continue;
+        const order = Number.isFinite(orderNum) ? Math.max(0, Math.floor(orderNum)) : 0;
+        await client.query(
+          'UPDATE products SET sort_order = $1, updated_at = NOW() WHERE id = $2',
+          [order, idNum]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
     res.json(buildSuccessResponse({ success: true }));
   },
 
