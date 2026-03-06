@@ -13,6 +13,7 @@ import {
   markTicketClientMessage,
   markTicketManagerResponse,
   reopenTicketForConversation,
+  resolveSupportGroupChatIdForTelegramId,
   sendToSupportLog,
   setSupportSessionActive,
   startSupport,
@@ -145,7 +146,8 @@ async function notifyFallbackSupport(
   user: { id: number; username?: string; first_name?: string; last_name?: string },
   message: any
 ): Promise<void> {
-  const supportGroupChatId = getSupportGroupChatId();
+  const supportGroupChatId =
+    (await resolveSupportGroupChatIdForTelegramId(user.id)) ?? getSupportGroupChatId();
   const clientLabel = formatClientLabel({
     telegramId: user.id,
     telegramUsername: user.username || null,
@@ -188,16 +190,15 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
     return next();
   }
 
-  const supportGroupChatId = getSupportGroupChatId();
-
   // Managers -> client (messages inside support supergroup topics)
-  if (supportGroupChatId && ctx.chat?.id === supportGroupChatId) {
+  if ((ctx.chat?.type === 'supergroup' || ctx.chat?.type === 'group') && typeof ctx.chat?.id === 'number') {
     const threadId = message.message_thread_id;
     if (!threadId) {
       return next();
     }
 
-    const ticket = await ensurePersistentTicketByThreadId(supportGroupChatId, threadId);
+    const managerChatId = Number(ctx.chat.id);
+    const ticket = await ensurePersistentTicketByThreadId(managerChatId, threadId);
     if (!ticket) {
       return next();
     }
@@ -265,7 +266,7 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
     } else {
       // For media/other messages: send manager label, then copy message as bot (no forwards)
       await sendMessageSafe(ctx, ticket.telegramId, CLIENT_MANAGER_LABEL_HTML, { parse_mode: 'HTML' });
-      await copyMessageSafe(ctx, ticket.telegramId, supportGroupChatId, message.message_id);
+      await copyMessageSafe(ctx, ticket.telegramId, managerChatId, message.message_id);
     }
 
     return;

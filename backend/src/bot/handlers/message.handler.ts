@@ -23,6 +23,11 @@ export async function handleMessage(ctx: Context): Promise<void> {
     return;
   }
 
+  // Текстовые сообщения в группах/темах не должны обрабатываться как меню клиента.
+  if (ctx.chat?.type !== 'private') {
+    return;
+  }
+
   // Пропускаем команды (они обрабатываются отдельно через setupCommands)
   if (message.startsWith('/')) {
     return;

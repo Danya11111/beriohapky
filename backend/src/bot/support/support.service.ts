@@ -34,6 +34,33 @@ export function getSupportGroupChatId(): number | null {
   return config.support.groupChatId ?? null;
 }
 
+function getCandidateSupportGroupChatIds(): number[] {
+  const raw = [config.orders.groupChatId, config.support.groupChatId, Number(config.managers.groupChatId)];
+  const ids = raw.filter((value): value is number => Number.isFinite(value));
+  return [...new Set(ids)];
+}
+
+export async function resolveSupportGroupChatIdForTelegramId(telegramId: number): Promise<number | null> {
+  const openTicket = await getOpenTicketByTelegramId(telegramId);
+  if (openTicket?.groupChatId) {
+    return openTicket.groupChatId;
+  }
+
+  const latestTicket = await getLatestTicketByTelegramId(telegramId);
+  if (latestTicket?.groupChatId) {
+    return latestTicket.groupChatId;
+  }
+
+  for (const groupChatId of getCandidateSupportGroupChatIds()) {
+    const orderTopic = await getOrderTopicByTelegramId(telegramId, groupChatId);
+    if (orderTopic?.group_chat_id) {
+      return Number(orderTopic.group_chat_id);
+    }
+  }
+
+  return config.orders.groupChatId ?? getSupportGroupChatId();
+}
+
 function supportSessionKey(telegramId: number): string {
   return `support:active:${telegramId}`;
 }
@@ -497,14 +524,14 @@ export async function sendToSupportLog(
 }
 
 export async function startSupport(ctx: Context): Promise<SupportTicket> {
-  const groupChatId = getSupportGroupChatId();
-  if (!groupChatId) {
-    throw new Error('Support group chat id is not configured');
-  }
-
   const user = ctx.from;
   if (!user) {
     throw new Error('Missing Telegram user');
+  }
+
+  const groupChatId = await resolveSupportGroupChatIdForTelegramId(user.id);
+  if (!groupChatId) {
+    throw new Error('Support group chat id is not configured');
   }
 
   const groupChatIdNum = Number(groupChatId);
@@ -676,7 +703,7 @@ export async function openPaymentRejectedTopic(
   clientTelegramId: number,
   orderNumber: string
 ): Promise<{ topicOpened: boolean; threadId?: number }> {
-  const groupChatId = getSupportGroupChatId();
+  const groupChatId = await resolveSupportGroupChatIdForTelegramId(clientTelegramId);
   if (!groupChatId) {
     logger.warn('openPaymentRejectedTopic: SUPPORT_GROUP_CHAT_ID not configured');
     return { topicOpened: false };

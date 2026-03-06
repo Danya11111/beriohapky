@@ -29,8 +29,8 @@ function isClientTopic(threadId: number | null | undefined): threadId is number 
   );
 }
 
-function generalTopicOrderLinkKeyboard(chatId: number, clientThreadId: number) {
-  const url = buildTelegramPrivateTopicLink(chatId, clientThreadId);
+function generalTopicOrderLinkKeyboard(chatId: number, clientThreadId: number, clientMessageId?: number | null) {
+  const url = buildTelegramPrivateTopicLink(chatId, clientThreadId, clientMessageId);
   if (!url) {
     return Markup.inlineKeyboard([]);
   }
@@ -403,6 +403,11 @@ interface PaymentRequestNotification {
   recipientPhone: string;
   cardText?: string;
   comment?: string;
+  subtotal: number;
+  serviceFee: number;
+  deliveryCost: number;
+  deliveryExtraCost?: number;
+  bonusUsed?: number;
   total: number;
   promocodeCode?: string | null;
   promocodeDiscountAmount?: number;
@@ -545,6 +550,7 @@ async function sendBackupFullOrderToOrdersFeed(
   chatId: number,
   ordersChatIsForum: boolean,
   clientThreadId: number,
+  clientMessageId: number | null,
   message: string,
   cancelCallback: string
 ): Promise<void> {
@@ -552,7 +558,7 @@ async function sendBackupFullOrderToOrdersFeed(
   // This is a safety net if client topic delivery fails or managers miss DMs.
   const parts = splitTelegramMessage(message);
   const where = ordersChatIsForum ? { message_thread_id: ORDERS_FEED_THREAD_ID } : {};
-  const topicUrl = buildTelegramPrivateTopicLink(chatId, clientThreadId);
+  const topicUrl = buildTelegramPrivateTopicLink(chatId, clientThreadId, clientMessageId);
   const keyboard = Markup.inlineKeyboard([
     ...(topicUrl ? [[Markup.button.url('Перейти в тему клиента', topicUrl)]] : []),
     [Markup.button.callback('❌ Отменить заказ', cancelCallback)],
@@ -611,6 +617,7 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
       )
       .join('\n');
 
+    const deliveryLineTotal = Math.max(0, Number(order.deliveryCost || 0) + Number(order.deliveryExtraCost || 0));
     const message =
       `💳 ОЖИДАНИЕ ОПЛАТЫ\n` +
       `Клиент приступил к оплате.\n\n` +
@@ -628,10 +635,14 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
       `💌 Текст открытки: ${order.cardText || '—'}\n` +
       `${order.comment ? `📝 Комментарий: ${order.comment}\n` : ''}` +
       `\n🧾 Состав заказа:\n${itemsText}\n\n` +
+      `💐 Стоимость товаров: ${order.subtotal.toFixed(2)} ₽\n` +
+      `🧰 Сервисный сбор: ${order.serviceFee.toFixed(2)} ₽\n` +
+      (deliveryLineTotal > 0 ? `🚚 Доставка: ${deliveryLineTotal.toFixed(2)} ₽\n` : '') +
+      ((order.bonusUsed ?? 0) > 0 ? `🎁 Списано бонусами: −${Number(order.bonusUsed).toFixed(0)} ₽\n` : '') +
       (order.promocodeCode && (order.promocodeDiscountAmount ?? 0) > 0
-        ? `🎟 Промокод: ${order.promocodeCode} (−${Number(order.promocodeDiscountAmount).toFixed(0)} ₽)\n\n`
+        ? `🎟 Промокод: ${order.promocodeCode} (−${Number(order.promocodeDiscountAmount).toFixed(0)} ₽)\n`
         : '') +
-      `💰 Итого: ${order.total.toFixed(2)} ₽\n\n` +
+      `\n💰 Итого: ${order.total.toFixed(2)} ₽\n\n` +
       `После получения чека об оплате подтвердите статус.`;
 
     // Кнопка «Отменить заказ» (доступна 2 часа, затем скрывается по крону)
@@ -716,7 +727,15 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
       void touchOrderTopic(chatId, safeThreadId);
 
       // Redundancy (user request): also send the full order to the Orders feed topic.
-      await sendBackupFullOrderToOrdersFeed(bot, chatId, ordersChatIsForum, safeThreadId, message, cancelCallback);
+      await sendBackupFullOrderToOrdersFeed(
+        bot,
+        chatId,
+        ordersChatIsForum,
+        safeThreadId,
+        sentMessageId,
+        message,
+        cancelCallback
+      );
 
       // В общую тему «Заказы» — только краткое уведомление (тестовые заказы не слать в General)
       if (!isTestOrder(order.comment, order.cardText)) {
@@ -727,7 +746,7 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
             `Сумма: ${order.total.toFixed(0)} ₽`;
           await bot.telegram.sendMessage(chatId, shortNotification, {
             message_thread_id: ORDERS_FEED_THREAD_ID,
-            reply_markup: generalTopicOrderLinkKeyboard(chatId, safeThreadId).reply_markup,
+            reply_markup: generalTopicOrderLinkKeyboard(chatId, safeThreadId, sentMessageId).reply_markup,
           });
           logger.info('Order short notification sent to General', { orderNumber: order.orderNumber, clientTopicId: safeThreadId });
         } catch (shortErr) {
@@ -741,7 +760,15 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
       await sendToManagers();
       // Even if sending to client topic failed, try to put full order into Orders feed as a backup.
       if (isClientTopic(clientThreadId)) {
-        await sendBackupFullOrderToOrdersFeed(bot, chatId, ordersChatIsForum, Number(clientThreadId), message, cancelCallback);
+        await sendBackupFullOrderToOrdersFeed(
+          bot,
+          chatId,
+          ordersChatIsForum,
+          Number(clientThreadId),
+          null,
+          message,
+          cancelCallback
+        );
       }
       // If full order failed to send to client topic (permissions/network), still send short notification to orders feed.
       if (!isTestOrder(order.comment, order.cardText)) {

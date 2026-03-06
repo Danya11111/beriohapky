@@ -19,20 +19,21 @@ export function buildTelegramPrivatePostLink(
     return null;
   }
 
-  const params = new URLSearchParams();
-
   if (threadId != null && Number.isFinite(threadId)) {
-    params.set('thread', String(threadId));
+    return `https://t.me/c/${channel}/${threadId}/${postId}`;
   }
 
-  const query = params.toString();
-  return `https://t.me/c/${channel}/${postId}${query ? `?${query}` : ''}`;
+  return `https://t.me/c/${channel}/${postId}`;
 }
 
-export function buildTelegramPrivateTopicLink(chatId: number, threadId: number): string | null {
+export function buildTelegramPrivateTopicLink(
+  chatId: number,
+  threadId: number,
+  messageId?: number | null
+): string | null {
   if (!Number.isFinite(threadId)) {
     return null;
   }
 
-  return buildTelegramPrivatePostLink(chatId, threadId, threadId);
+  return buildTelegramPrivatePostLink(chatId, messageId ?? threadId, threadId);
 }
