@@ -240,17 +240,242 @@ function formatSupportDateTime(date: Date): string {
   }
 }
 
+type TelegramUserShape = {
+  id: number;
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+};
+
+type PersistentSupportTicketResult = {
+  ticket: SupportTicket;
+  announcementKind: 'new' | 'resumed' | null;
+};
+
+type ManagerOrderTopicRow = {
+  group_chat_id: number;
+  telegram_id: number | null;
+  topic_name: string | null;
+  message_thread_id: number;
+};
+
+async function getOrderTopicByTelegramId(
+  telegramId: number,
+  groupChatId: number
+): Promise<ManagerOrderTopicRow | null> {
+  const result = await db.query<ManagerOrderTopicRow>(
+    `SELECT group_chat_id, telegram_id, topic_name, message_thread_id
+     FROM manager_order_topics
+     WHERE group_chat_id = $1 AND telegram_id = $2
+     LIMIT 1`,
+    [groupChatId, telegramId]
+  );
+  return result.rows[0] || null;
+}
+
+async function getOrderTopicByThreadId(
+  groupChatId: number,
+  threadId: number
+): Promise<ManagerOrderTopicRow | null> {
+  const result = await db.query<ManagerOrderTopicRow>(
+    `SELECT group_chat_id, telegram_id, topic_name, message_thread_id
+     FROM manager_order_topics
+     WHERE group_chat_id = $1 AND message_thread_id = $2
+     LIMIT 1`,
+    [groupChatId, threadId]
+  );
+  return result.rows[0] || null;
+}
+
+async function syncOrderTopicBinding(
+  groupChatId: number,
+  telegramId: number,
+  threadId: number,
+  topicName: string
+): Promise<void> {
+  const phonePlaceholder = `support-topic:${telegramId}`;
+
+  try {
+    await db.query(
+      `INSERT INTO manager_order_topics (
+         group_chat_id,
+         telegram_id,
+         client_phone_normalized,
+         topic_name,
+         message_thread_id
+       )
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (group_chat_id, telegram_id) WHERE telegram_id IS NOT NULL DO UPDATE SET
+         client_phone_normalized = COALESCE(manager_order_topics.client_phone_normalized, EXCLUDED.client_phone_normalized),
+         topic_name = EXCLUDED.topic_name,
+         message_thread_id = EXCLUDED.message_thread_id,
+         last_activity_at = NOW()`,
+      [groupChatId, telegramId, phonePlaceholder, topicName, threadId]
+    );
+  } catch (error: any) {
+    if (error?.code === '42703') {
+      await db.query(
+        `INSERT INTO manager_order_topics (
+           group_chat_id,
+           telegram_id,
+           client_phone_normalized,
+           topic_name,
+           message_thread_id
+         )
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (group_chat_id, telegram_id) WHERE telegram_id IS NOT NULL DO UPDATE SET
+           client_phone_normalized = COALESCE(manager_order_topics.client_phone_normalized, EXCLUDED.client_phone_normalized),
+           topic_name = EXCLUDED.topic_name,
+           message_thread_id = EXCLUDED.message_thread_id`,
+        [groupChatId, telegramId, phonePlaceholder, topicName, threadId]
+      );
+      return;
+    }
+    throw error;
+  }
+}
+
 async function createForumTopic(
-  ctx: Context,
+  telegram: Telegram,
   groupChatId: number,
   topicName: string
 ): Promise<{ threadId: number }> {
-  const result = (await (ctx.telegram as any).callApi('createForumTopic', {
+  const result = (await (telegram as any).callApi('createForumTopic', {
     chat_id: groupChatId,
     name: topicName,
   })) as { message_thread_id: number };
 
   return { threadId: Number(result.message_thread_id) };
+}
+
+async function reopenForumTopicSafe(telegram: Telegram, groupChatId: number, threadId: number): Promise<void> {
+  try {
+    await (telegram as any).callApi('reopenForumTopic', {
+      chat_id: groupChatId,
+      message_thread_id: threadId,
+    });
+  } catch {
+    // ignore
+  }
+}
+
+async function sendToTopic(telegram: Telegram, groupChatId: number, threadId: number, text: string): Promise<void> {
+  await (telegram as any).callApi('sendMessage', {
+    chat_id: groupChatId,
+    message_thread_id: threadId,
+    text,
+  });
+}
+
+async function ensurePersistentSupportTicket(
+  telegram: Telegram,
+  user: TelegramUserShape,
+  groupChatId: number,
+  customerName: string | null,
+  fallbackTopicName: string
+): Promise<PersistentSupportTicketResult> {
+  const orderTopic = await getOrderTopicByTelegramId(user.id, groupChatId);
+  const supportTopic = await getFirstTicketByTelegramIdInGroup(user.id, groupChatId);
+
+  const binding = orderTopic
+    ? {
+        threadId: Number(orderTopic.message_thread_id),
+        topicName: orderTopic.topic_name || fallbackTopicName,
+      }
+    : supportTopic
+      ? {
+          threadId: supportTopic.threadId,
+          topicName: supportTopic.topicName || fallbackTopicName,
+        }
+      : null;
+
+  let threadId = binding?.threadId ?? null;
+  let topicName = binding?.topicName ?? fallbackTopicName;
+  let announcementKind: 'new' | 'resumed' | null = null;
+
+  if (!threadId) {
+    const created = await createForumTopic(telegram, groupChatId, topicName);
+    threadId = created.threadId;
+    announcementKind = 'new';
+  }
+
+  await db.query(
+    `UPDATE support_tickets
+     SET status = 'closed',
+         closed_at = COALESCE(closed_at, NOW()),
+         updated_at = NOW()
+     WHERE telegram_id = $1
+       AND status = 'open'
+       AND NOT (group_chat_id = $2 AND thread_id = $3)`,
+    [user.id, groupChatId, threadId]
+  );
+
+  const existingForThread = await db.query<{ id: number; status: SupportTicketStatus }>(
+    `SELECT id, status
+     FROM support_tickets
+     WHERE telegram_id = $1
+       AND group_chat_id = $2
+       AND thread_id = $3
+     ORDER BY id ASC
+     LIMIT 1`,
+    [user.id, groupChatId, threadId]
+  );
+
+  let ticketId: number;
+
+  if (existingForThread.rows[0]) {
+    const existing = existingForThread.rows[0];
+    ticketId = Number(existing.id);
+    if (existing.status !== 'open') {
+      announcementKind = announcementKind || 'resumed';
+    }
+    await db.query(
+      `UPDATE support_tickets
+       SET telegram_username = COALESCE($2, telegram_username),
+           customer_name = COALESCE($3, customer_name),
+           topic_name = COALESCE($4, topic_name),
+           status = 'open',
+           closed_at = NULL,
+           updated_at = NOW(),
+           assigned_manager_telegram_id = CASE WHEN status = 'closed' THEN NULL ELSE assigned_manager_telegram_id END,
+           assigned_manager_username = CASE WHEN status = 'closed' THEN NULL ELSE assigned_manager_username END,
+           first_client_message_at = CASE WHEN status = 'closed' THEN NULL ELSE first_client_message_at END,
+           last_client_message_at = CASE WHEN status = 'closed' THEN NULL ELSE last_client_message_at END,
+           first_manager_response_at = CASE WHEN status = 'closed' THEN NULL ELSE first_manager_response_at END,
+           last_manager_response_at = CASE WHEN status = 'closed' THEN NULL ELSE last_manager_response_at END
+       WHERE id = $1`,
+      [ticketId, user.username || null, customerName, topicName]
+    );
+  } else {
+    const insert = await db.query<{ id: number }>(
+      `INSERT INTO support_tickets (
+         telegram_id,
+         telegram_username,
+         customer_name,
+         topic_name,
+         group_chat_id,
+         thread_id,
+         status,
+         created_at,
+         updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'open', NOW(), NOW())
+       RETURNING id`,
+      [user.id, user.username || null, customerName, topicName, groupChatId, threadId]
+    );
+    ticketId = Number(insert.rows[0].id);
+    announcementKind = announcementKind || 'resumed';
+  }
+
+  await reopenForumTopicSafe(telegram, groupChatId, threadId);
+  await syncOrderTopicBinding(groupChatId, user.id, threadId, topicName);
+  await setSupportSessionActive(user.id, ticketId);
+
+  const ticket = await getTicketByThreadId(groupChatId, threadId);
+  if (!ticket) {
+    throw new Error(`Failed to resolve support ticket for telegram_id=${user.id}, thread_id=${threadId}`);
+  }
+
+  return { ticket, announcementKind };
 }
 
 export async function sendToSupportLog(
@@ -271,14 +496,6 @@ export async function sendToSupportLog(
   });
 }
 
-async function sendToTopic(ctx: Context, groupChatId: number, threadId: number, text: string): Promise<void> {
-  await (ctx.telegram as any).callApi('sendMessage', {
-    chat_id: groupChatId,
-    message_thread_id: threadId,
-    text,
-  });
-}
-
 export async function startSupport(ctx: Context): Promise<SupportTicket> {
   const groupChatId = getSupportGroupChatId();
   if (!groupChatId) {
@@ -290,15 +507,7 @@ export async function startSupport(ctx: Context): Promise<SupportTicket> {
     throw new Error('Missing Telegram user');
   }
 
-  const existing = await getOpenTicketByTelegramId(user.id);
-  if (existing) {
-    await setSupportSessionActive(user.id, existing.id);
-    return existing;
-  }
-
-  // Одна тема на пользователя: переиспользуем первый созданный тикет в этой группе (даже если закрыт).
   const groupChatIdNum = Number(groupChatId);
-  const previous = await getFirstTicketByTelegramIdInGroup(user.id, groupChatIdNum);
 
   // Ensure group is a forum supergroup
   const chatInfo = await ctx.telegram.getChat(groupChatId);
@@ -321,116 +530,35 @@ export async function startSupport(ctx: Context): Promise<SupportTicket> {
     first_name: user.first_name,
     last_name: (user as any).last_name,
   });
-  const topicName = previous?.topicName || `🆘 ${userLabel}`;
+  const topicName = `🆘 ${userLabel}`;
+  const ensured = await ensurePersistentSupportTicket(
+    ctx.telegram,
+    {
+      id: user.id,
+      username: user.username,
+      first_name: user.first_name,
+      last_name: (user as any).last_name,
+    },
+    groupChatIdNum,
+    customerName,
+    topicName
+  );
 
-  if (previous && Number(previous.groupChatId) === groupChatIdNum && previous.threadId) {
-    // Re-open existing ticket and topic
-    const reopen = await db.query(
-      `UPDATE support_tickets
-       SET status = 'open',
-           closed_at = NULL,
-           updated_at = NOW(),
-           assigned_manager_telegram_id = NULL,
-           assigned_manager_username = NULL,
-           first_client_message_at = NULL,
-           last_client_message_at = NULL,
-           first_manager_response_at = NULL,
-           last_manager_response_at = NULL
-       WHERE id = $1
-       RETURNING id`,
-      [previous.id]
-    );
-
-    const ticketId = Number(reopen.rows[0]?.id || previous.id);
-    await setSupportSessionActive(user.id, ticketId);
-
-    // Try to re-open forum topic (if it was closed)
-    try {
-      await (ctx.telegram as any).callApi('reopenForumTopic', {
-        chat_id: groupChatId,
-        message_thread_id: previous.threadId,
-      });
-    } catch {
-      // ignore
-    }
-
-    // Seed topic with context
+  if (ensured.announcementKind) {
+    const intro =
+      ensured.announcementKind === 'new'
+        ? 'Новый чат поддержки.'
+        : 'Клиент снова открыл чат поддержки.';
     await sendToTopic(
-      ctx,
+      ctx.telegram,
       groupChatId,
-      previous.threadId,
-      `Клиент снова открыл чат поддержки.\nКлиент: ${userLabel} (id: ${user.id})\nНапишите ответ в этой теме — бот доставит ответ клиенту.\n\n` +
+      ensured.ticket.threadId,
+      `${intro}\nКлиент: ${userLabel} (id: ${user.id})\nНапишите ответ в этой теме — бот доставит ответ клиенту.\n\n` +
         `⏱ ${formatSupportDateTime(new Date())}`
     );
-
-    const updated = await getOpenTicketByTelegramId(user.id);
-    if (updated) return updated;
-    // Fallback (should not happen)
-    return {
-      ...previous,
-      status: 'open',
-      assignedManagerTelegramId: null,
-      assignedManagerUsername: null,
-      firstClientMessageAt: null,
-      lastClientMessageAt: null,
-      firstManagerResponseAt: null,
-      lastManagerResponseAt: null,
-      closedAt: null,
-      updatedAt: new Date().toISOString(),
-    };
   }
 
-  const { threadId } = await createForumTopic(ctx, groupChatId, topicName);
-
-  const insert = await db.query(
-    `INSERT INTO support_tickets (
-        telegram_id,
-        telegram_username,
-        customer_name,
-        topic_name,
-        group_chat_id,
-        thread_id,
-        status,
-        created_at,
-        updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, 'open', NOW(), NOW())
-      RETURNING id`,
-    [user.id, user.username || null, customerName, topicName, groupChatId, threadId]
-  );
-
-  const ticketId = Number(insert.rows[0].id);
-  await setSupportSessionActive(user.id, ticketId);
-
-  const ticket: SupportTicket = {
-    id: ticketId,
-    telegramId: user.id,
-    telegramUsername: user.username || null,
-    customerName,
-    topicName,
-    groupChatId,
-    threadId,
-    status: 'open',
-    assignedManagerTelegramId: null,
-    assignedManagerUsername: null,
-    firstClientMessageAt: null,
-    lastClientMessageAt: null,
-    firstManagerResponseAt: null,
-    lastManagerResponseAt: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    closedAt: null,
-  };
-
-  // Seed topic with context
-  await sendToTopic(
-    ctx,
-    groupChatId,
-    threadId,
-    `Новый чат поддержки.\nКлиент: ${userLabel} (id: ${user.id})\nОтветьте в этой теме — бот доставит ответ клиенту.\n\n` +
-      `⏱ ${formatSupportDateTime(new Date())}`
-  );
-
-  return ticket;
+  return ensured.ticket;
 }
 
 export async function markTicketClientMessage(
@@ -563,61 +691,84 @@ export async function openPaymentRejectedTopic(
   const username = userRow.rows[0]?.telegram_username || null;
   const userLabel = username ? `@${username}` : `id:${clientTelegramId}`;
 
-  let existing = await getFirstTicketByTelegramIdInGroup(clientTelegramId, groupChatIdNum);
-
-  const api = telegram as any;
-
-  const sendToTopic = async (threadId: number, text: string) => {
-    await api.callApi('sendMessage', {
-      chat_id: groupChatId,
-      message_thread_id: threadId,
-      text,
-    });
-  };
-
-  if (existing && existing.threadId) {
-    await db.query(
-      `UPDATE support_tickets SET status = 'open', closed_at = NULL, updated_at = NOW() WHERE id = $1`,
-      [existing.id]
-    );
-    try {
-      await api.callApi('reopenForumTopic', {
-        chat_id: groupChatId,
-        message_thread_id: existing.threadId,
-      });
-    } catch {
-      // ignore
-    }
-    await sendToTopic(
-      existing.threadId,
-      `💬 Сообщение от клиента:\n\nОплата не прошла\n\nЗаказ #${orderNumber}\nКлиент: ${userLabel} (id: ${clientTelegramId})\n\n⏱ ${formatSupportDateTime(new Date())}\n\nНапишите ответ в этой теме — бот доставит сообщение клиенту.`
-    );
-    await setSupportSessionActive(clientTelegramId, existing.id);
-    return { topicOpened: true, threadId: existing.threadId };
-  }
-
   const topicName = `🆘 ${userLabel}`;
-  const result = await api.callApi('createForumTopic', {
-    chat_id: groupChatId,
-    name: topicName,
-  }) as { message_thread_id: number };
-  const threadId = Number(result.message_thread_id);
-
-  const insertResult = await db.query<{ id: number }>(
-    `INSERT INTO support_tickets (telegram_id, telegram_username, customer_name, topic_name, group_chat_id, thread_id, status, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, 'open', NOW(), NOW())
-     RETURNING id`,
-    [clientTelegramId, username, null, topicName, groupChatId, threadId]
+  const ensured = await ensurePersistentSupportTicket(
+    telegram,
+    { id: clientTelegramId, username: username || undefined },
+    groupChatIdNum,
+    null,
+    topicName
   );
-  const ticketId = Number(insertResult.rows[0]?.id || 0);
-  if (ticketId) await setSupportSessionActive(clientTelegramId, ticketId);
 
   await sendToTopic(
-    threadId,
+    telegram,
+    groupChatId,
+    ensured.ticket.threadId,
     `💬 Сообщение от клиента:\n\nОплата не прошла\n\nЗаказ #${orderNumber}\nКлиент: ${userLabel} (id: ${clientTelegramId})\n\n⏱ ${formatSupportDateTime(new Date())}\n\nНапишите ответ в этой теме — бот доставит сообщение клиенту.`
   );
 
-  return { topicOpened: true, threadId };
+  return { topicOpened: true, threadId: ensured.ticket.threadId };
+}
+
+export async function ensurePersistentTicketByThreadId(
+  groupChatId: number,
+  threadId: number
+): Promise<SupportTicket | null> {
+  const existingTicket = await getTicketByThreadId(groupChatId, threadId);
+  if (existingTicket) {
+    return existingTicket;
+  }
+
+  const orderTopic = await getOrderTopicByThreadId(groupChatId, threadId);
+  const telegramId = orderTopic?.telegram_id != null ? Number(orderTopic.telegram_id) : null;
+  if (!telegramId) {
+    return null;
+  }
+
+  await db.query(
+    `UPDATE support_tickets
+     SET status = 'closed',
+         closed_at = COALESCE(closed_at, NOW()),
+         updated_at = NOW()
+     WHERE telegram_id = $1
+       AND status = 'open'
+       AND NOT (group_chat_id = $2 AND thread_id = $3)`,
+    [telegramId, groupChatId, threadId]
+  );
+
+  const insert = await db.query<{ id: number }>(
+    `INSERT INTO support_tickets (
+       telegram_id,
+       telegram_username,
+       customer_name,
+       topic_name,
+       group_chat_id,
+       thread_id,
+       status,
+       created_at,
+       updated_at
+     ) VALUES ($1, NULL, NULL, $2, $3, $4, 'open', NOW(), NOW())
+     RETURNING id`,
+    [telegramId, orderTopic?.topic_name || null, groupChatId, threadId]
+  );
+
+  const ticketId = Number(insert.rows[0]?.id || 0);
+  if (ticketId) {
+    await setSupportSessionActive(telegramId, ticketId);
+  }
+
+  return getTicketByThreadId(groupChatId, threadId);
+}
+
+export async function reopenTicketForConversation(ticketId: number): Promise<void> {
+  await db.query(
+    `UPDATE support_tickets
+     SET status = 'open',
+         closed_at = NULL,
+         updated_at = NOW()
+     WHERE id = $1`,
+    [ticketId]
+  );
 }
 
 export async function closeTicket(

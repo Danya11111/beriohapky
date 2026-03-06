@@ -5,16 +5,19 @@ import {
   clearSupportPending,
   clearSupportSession,
   closeTicket,
+  ensurePersistentTicketByThreadId,
   getOpenTicketByTelegramId,
   getSupportGroupChatId,
   getSupportPending,
   getSupportSession,
-  getTicketByThreadId,
   markTicketClientMessage,
   markTicketManagerResponse,
+  reopenTicketForConversation,
   sendToSupportLog,
+  setSupportSessionActive,
   startSupport,
 } from '../support/support.service';
+import { buildTelegramPrivatePostLink } from '../../utils/telegram-topic-link';
 
 function formatManagerLabel(manager: { id: number; username?: string; first_name?: string }): string {
   if (manager.username) return `@${manager.username}`;
@@ -174,13 +177,6 @@ async function notifyFallbackSupport(
   }
 }
 
-function toTelegramInternalChatId(chatId: number): string | null {
-  const raw = String(chatId);
-  if (raw.startsWith('-100')) return raw.slice(4);
-  if (raw.startsWith('-')) return raw.slice(1);
-  return raw || null;
-}
-
 export async function handleSupportRouting(ctx: Context, next: () => Promise<void>): Promise<void> {
   const message: any = ctx.message as any;
   if (!message) {
@@ -201,8 +197,8 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
       return next();
     }
 
-    const ticket = await getTicketByThreadId(supportGroupChatId, threadId);
-    if (!ticket || ticket.status !== 'open') {
+    const ticket = await ensurePersistentTicketByThreadId(supportGroupChatId, threadId);
+    if (!ticket) {
       return next();
     }
 
@@ -237,6 +233,10 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
 
     const managerLabel = formatManagerLabel(manager);
     const clientLabel = formatClientLabel(ticket);
+
+    await reopenTicketForConversation(ticket.id);
+    await clearSupportPending(ticket.telegramId);
+    await setSupportSessionActive(ticket.telegramId, ticket.id);
 
     const responseAt = new Date((message.date ? Number(message.date) : Math.floor(Date.now() / 1000)) * 1000);
     const responseMeta = await markTicketManagerResponse(ticket.id, { id: manager.id, username: manager.username || null }, responseAt);
@@ -317,7 +317,17 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
       }
     }
 
-    const ticket = await getOpenTicketByTelegramId(user.id);
+    let ticket = await getOpenTicketByTelegramId(user.id);
+    if (!ticket && session) {
+      try {
+        ticket = await startSupport(ctx);
+      } catch (error) {
+        logger.error('Failed to resume support ticket from active session', {
+          error: error instanceof Error ? error.message : String(error),
+          fromId: user.id,
+        });
+      }
+    }
     if (!ticket) {
       await clearSupportSession(user.id);
       await ctx.reply('Чат поддержки уже закрыт. Нажмите «Написать в поддержку» ещё раз.');
@@ -340,10 +350,9 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
         const previewText = typeof message.text === 'string' ? message.text : '';
         const preview = previewText.trim() ? `\n\nСообщение:\n${previewText.slice(0, 500)}` : '';
 
-        const internalId = toTelegramInternalChatId(ticket.groupChatId);
         const url =
-          internalId && forwardedMessageId
-            ? `https://t.me/c/${internalId}/${ticket.threadId}/${forwardedMessageId}`
+          forwardedMessageId != null
+            ? buildTelegramPrivatePostLink(ticket.groupChatId, forwardedMessageId, ticket.threadId)
             : null;
 
         await sendToSupportLog(
@@ -380,10 +389,9 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
       const previewText = typeof message.caption === 'string' ? message.caption : '';
       const preview = previewText.trim() ? `\n\nСообщение:\n${previewText.slice(0, 500)}` : '';
 
-      const internalId = toTelegramInternalChatId(ticket.groupChatId);
       const url =
-        internalId && forwardedMessageId
-          ? `https://t.me/c/${internalId}/${ticket.threadId}/${forwardedMessageId}`
+        forwardedMessageId != null
+          ? buildTelegramPrivatePostLink(ticket.groupChatId, forwardedMessageId, ticket.threadId)
           : null;
 
       await sendToSupportLog(

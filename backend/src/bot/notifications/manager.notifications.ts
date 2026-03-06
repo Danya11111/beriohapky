@@ -7,6 +7,7 @@ import { normalizePhone } from '../../utils/phone';
 import { assertOrderTopicNotGeneral, ORDER_GROUP_GENERAL_THREAD_ID } from '../../utils/order-group-guard';
 import { isTestOrder } from '../../utils/test-order-guard';
 import { piiSearchHash } from '../../services/crypto.service';
+import { buildTelegramPrivateTopicLink } from '../../utils/telegram-topic-link';
 
 /**
  * Публичная тема «Заказы» (лента): сюда можно слать только короткое уведомление.
@@ -28,15 +29,13 @@ function isClientTopic(threadId: number | null | undefined): threadId is number 
   );
 }
 
-/** Ссылка на тему в супергруппе: t.me/c/<chat_id_without_-100>/<message_thread_id> */
-function topicLink(chatId: number, messageThreadId: number): string {
-  const linkChatId = chatId < 0 ? String(chatId).replace(/^-100/, '') : String(chatId);
-  return `https://t.me/c/${linkChatId}/${messageThreadId}`;
-}
-
 function generalTopicOrderLinkKeyboard(chatId: number, clientThreadId: number) {
+  const url = buildTelegramPrivateTopicLink(chatId, clientThreadId);
+  if (!url) {
+    return Markup.inlineKeyboard([]);
+  }
   return Markup.inlineKeyboard([
-    Markup.button.url('Перейти в чат с клиентом', topicLink(chatId, clientThreadId)),
+    Markup.button.url('Перейти в чат с клиентом', url),
   ]);
 }
 
@@ -553,8 +552,9 @@ async function sendBackupFullOrderToOrdersFeed(
   // This is a safety net if client topic delivery fails or managers miss DMs.
   const parts = splitTelegramMessage(message);
   const where = ordersChatIsForum ? { message_thread_id: ORDERS_FEED_THREAD_ID } : {};
+  const topicUrl = buildTelegramPrivateTopicLink(chatId, clientThreadId);
   const keyboard = Markup.inlineKeyboard([
-    [Markup.button.url('Перейти в тему клиента', topicLink(chatId, clientThreadId))],
+    ...(topicUrl ? [[Markup.button.url('Перейти в тему клиента', topicUrl)]] : []),
     [Markup.button.callback('❌ Отменить заказ', cancelCallback)],
   ]);
   try {
