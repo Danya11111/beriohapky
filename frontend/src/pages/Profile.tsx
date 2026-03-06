@@ -719,29 +719,31 @@ export default function ProfilePage() {
           </div>
         )}
 
-        <div style={{ marginBottom: '16px' }}>
-          <button
-            type="button"
-            onClick={() => navigate('/admin')}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              borderRadius: '12px',
-              border: '1px solid var(--border-soft)',
-              backgroundColor: 'var(--bg-surface)',
-              color: 'var(--text-primary)',
-              fontSize: '15px',
-              fontWeight: 500,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-            }}
-          >
-            ⚙️ Админ панель
-          </button>
-        </div>
+        {me?.isAdmin === true && (
+          <div style={{ marginBottom: '16px' }}>
+            <button
+              type="button"
+              onClick={() => navigate('/admin')}
+              style={{
+                width: '100%',
+                padding: '12px 16px',
+                borderRadius: '12px',
+                border: '1px solid var(--border-soft)',
+                backgroundColor: 'var(--bg-surface)',
+                color: 'var(--text-primary)',
+                fontSize: '15px',
+                fontWeight: 500,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+              }}
+            >
+              ⚙️ Админ панель
+            </button>
+          </div>
+        )}
 
         {/* Карточка: Телефон, адреса и бонусы */}
         {me && (
