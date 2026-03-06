@@ -39,8 +39,8 @@ export function deliveryConditionsAfterHours(
   return `Доставка вне рабочих часов (после ${afterHoursStart} ${TZ_SUFFIX}): доплата ${afterHoursFee}, обязательное согласование с менеджером. Заказ не отклоняется — менеджер подтвердит возможность и время.`;
 }
 
-export function deliveryConditionsAvgTime(avgTime: string): string {
-  return `Обычно доставляем в течение ${avgTime} после готовности заказа.`;
+export function deliveryConditionsAvgTime(_avgTime: string): string {
+  return 'Обычно доставляем в течении двух часов после готовности заказа.';
 }
 
 export const deliveryConditionsZonesFallback = 'Тарифы по зонам загружаются.';
