@@ -1,5 +1,5 @@
--- Очистка тестовых заказов и пользовательских данных.
--- Каталог (categories, products) сохраняется.
+-- Очистка тестовых заказов, корзин, поддержки и аналитики.
+-- Пользователи и каталог (categories, products) сохраняются.
 -- Запуск: npm run db:clean-test (из папки backend)
 
 BEGIN;
@@ -27,8 +27,8 @@ DELETE FROM support_tickets;
 -- 7. Темы менеджеров (привязка телефона к теме в группе)
 DELETE FROM manager_order_topics;
 
--- 8. Пользователи
-DELETE FROM users;
+-- 8. Пользователи (закомментировано — сохраняем пользователей)
+-- DELETE FROM users;
 
 -- 9. Снапшоты дашборда (аналитика)
 DELETE FROM admin_dashboard_snapshots;
