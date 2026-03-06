@@ -65,7 +65,7 @@ export function buildReplyMenuKeyboard(state: MenuState, webappBaseUrl: string):
   const base = (webappBaseUrl || '').replace(/\/$/, '');
   const profileUrl = base ? `${base}/profile` : '';
   const ordersUrl = base ? `${base}/profile?tab=orders` : '';
-  const supportLabel = state.hasOpenSupport ? '💬 Поддержка (активна)' : '💬 Поддержка';
+  const supportLabel = '💬 Поддержка';
   const bonusButton: ReplyKeyboardButton = { text: '🎁 Мои бонусы' };
   const ordersButton: ReplyKeyboardButton = ordersUrl
     ? { text: '📦 Мои заказы', web_app: { url: ordersUrl } }
