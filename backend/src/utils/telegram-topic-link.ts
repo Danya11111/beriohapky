@@ -19,16 +19,14 @@ export function buildTelegramPrivatePostLink(
     return null;
   }
 
-  const params = new URLSearchParams({
-    channel,
-    post: String(postId),
-  });
+  const params = new URLSearchParams();
 
   if (threadId != null && Number.isFinite(threadId)) {
     params.set('thread', String(threadId));
   }
 
-  return `tg://privatepost?${params.toString()}`;
+  const query = params.toString();
+  return `https://t.me/c/${channel}/${postId}${query ? `?${query}` : ''}`;
 }
 
 export function buildTelegramPrivateTopicLink(chatId: number, threadId: number): string | null {
