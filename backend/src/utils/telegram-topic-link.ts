@@ -37,3 +37,30 @@ export function buildTelegramPrivateTopicLink(
 
   return buildTelegramPrivatePostLink(chatId, messageId ?? threadId, threadId);
 }
+
+export function buildTopicLinkCallbackData(threadId: number, messageId?: number | null): string {
+  return messageId != null && Number.isFinite(messageId)
+    ? `topic_link:${threadId}:${messageId}`
+    : `topic_link:${threadId}`;
+}
+
+export function parseTopicLinkCallbackData(
+  callbackData: string
+): { threadId: number; messageId: number | null } | null {
+  if (!callbackData.startsWith('topic_link:')) {
+    return null;
+  }
+
+  const [, rawThreadId, rawMessageId] = callbackData.split(':');
+  const threadId = Number(rawThreadId);
+  const messageId = rawMessageId != null ? Number(rawMessageId) : null;
+
+  if (!Number.isFinite(threadId)) {
+    return null;
+  }
+
+  return {
+    threadId,
+    messageId: messageId != null && Number.isFinite(messageId) ? messageId : null,
+  };
+}

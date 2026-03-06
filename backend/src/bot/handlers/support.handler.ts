@@ -18,7 +18,7 @@ import {
   setSupportSessionActive,
   startSupport,
 } from '../support/support.service';
-import { buildTelegramPrivatePostLink } from '../../utils/telegram-topic-link';
+import { buildTelegramPrivatePostLink, buildTopicLinkCallbackData } from '../../utils/telegram-topic-link';
 
 function formatManagerLabel(manager: { id: number; username?: string; first_name?: string }): string {
   if (manager.username) return `@${manager.username}`;
@@ -365,10 +365,17 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
           url
             ? {
                 reply_markup: {
-                  inline_keyboard: [[{ text: 'Перейти в чат с клиентом', url }]],
+                  inline_keyboard: [
+                    [{ text: 'Перейти в чат с клиентом', url }],
+                    [{ text: 'Если не открылось на телефоне', callback_data: buildTopicLinkCallbackData(ticket.threadId, forwardedMessageId) }],
+                  ],
                 },
               }
-            : undefined
+            : {
+                reply_markup: {
+                  inline_keyboard: [[{ text: 'Если не открылось на телефоне', callback_data: buildTopicLinkCallbackData(ticket.threadId, forwardedMessageId) }]],
+                },
+              }
         );
       }
       return;
@@ -404,10 +411,17 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
         url
           ? {
               reply_markup: {
-                inline_keyboard: [[{ text: 'Перейти в чат с клиентом', url }]],
+                inline_keyboard: [
+                  [{ text: 'Перейти в чат с клиентом', url }],
+                  [{ text: 'Если не открылось на телефоне', callback_data: buildTopicLinkCallbackData(ticket.threadId, forwardedMessageId) }],
+                ],
               },
             }
-          : undefined
+          : {
+              reply_markup: {
+                inline_keyboard: [[{ text: 'Если не открылось на телефоне', callback_data: buildTopicLinkCallbackData(ticket.threadId, forwardedMessageId) }]],
+              },
+            }
       );
     }
     return;

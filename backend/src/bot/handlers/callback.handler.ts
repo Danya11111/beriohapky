@@ -14,6 +14,7 @@ import {
 } from '../support/support.service';
 import { customerData } from '../../config/customer-data';
 import { sendWelcomeWithCatalog } from '../commands/start';
+import { buildTelegramPrivateTopicLink, parseTopicLinkCallbackData } from '../../utils/telegram-topic-link';
 
 function serializeTelegramError(err: unknown): Record<string, unknown> {
   if (!err || typeof err !== 'object') {
@@ -37,6 +38,11 @@ function serializeTelegramError(err: unknown): Record<string, unknown> {
       : undefined,
     on: on ? { method: on.method } : undefined,
   };
+}
+
+function getAllowedManagerChatIds(): number[] {
+  const values = [config.orders.groupChatId, config.support.groupChatId, Number(config.managers.groupChatId)];
+  return [...new Set(values.filter((value): value is number => Number.isFinite(value)))];
 }
 
 export async function handleCallback(ctx: Context): Promise<void> {
@@ -209,6 +215,49 @@ export async function handleCallback(ctx: Context): Promise<void> {
     return;
   }
 
+  const topicLinkPayload = parseTopicLinkCallbackData(callbackData);
+  if (topicLinkPayload) {
+    const messageChatId = (ctx.callbackQuery as any)?.message?.chat?.id;
+    const sourceThreadId = (ctx.callbackQuery as any)?.message?.message_thread_id;
+
+    if (messageChatId == null) {
+      await ctx.answerCbQuery('Ссылка недоступна');
+      return;
+    }
+
+    const url = buildTelegramPrivateTopicLink(
+      Number(messageChatId),
+      topicLinkPayload.threadId,
+      topicLinkPayload.messageId
+    );
+
+    if (!url) {
+      await ctx.answerCbQuery('Ссылка недоступна');
+      return;
+    }
+
+    try {
+      await ctx.telegram.sendMessage(
+        Number(messageChatId),
+        `Ссылка на чат клиента:\n${url}\n\nЕсли кнопка не открывается на телефоне, нажмите на эту ссылку как на обычное сообщение.`,
+        {
+          ...(sourceThreadId ? { message_thread_id: Number(sourceThreadId) } : {}),
+          disable_web_page_preview: true,
+        } as any
+      );
+      await ctx.answerCbQuery('Ссылка отправлена сообщением');
+    } catch (err) {
+      logger.warn('Failed to send topic link fallback', {
+        chatId: messageChatId,
+        threadId: topicLinkPayload.threadId,
+        messageId: topicLinkPayload.messageId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      await ctx.answerCbQuery('Не удалось отправить ссылку');
+    }
+    return;
+  }
+
   // --- Manager: отменить заказ (кнопка доступна 2 часа) ---
   const managerCancelPrefix = 'manager_cancel_order:';
   if (callbackData.startsWith(managerCancelPrefix)) {
@@ -236,7 +285,8 @@ export async function handleCallback(ctx: Context): Promise<void> {
     const notificationChatId = order.manager_notification_chat_id != null
       ? Number(order.manager_notification_chat_id)
       : (config.orders.groupChatId ?? Number(config.managers.groupChatId));
-    const chatIdMatch = Number(messageChatId) === Number(notificationChatId);
+    const allowedChatIds = new Set<number>([notificationChatId, ...getAllowedManagerChatIds()]);
+    const chatIdMatch = allowedChatIds.has(Number(messageChatId));
     const isManagerPrivate = config.managers.telegramIds.some(
       (id) => Number(id) === Number(messageChatId)
     );
@@ -364,20 +414,20 @@ export async function handleCallback(ctx: Context): Promise<void> {
   // Проверяем, что callback пришел из группы менеджеров
   // Разрешаем нажимать кнопку любому участнику группы
   const messageChatId = (ctx.callbackQuery as any)?.message?.chat?.id;
-  const managerGroupChatId = config.orders.groupChatId ?? Number(config.managers.groupChatId);
+  const allowedManagerChatIds = new Set<number>(getAllowedManagerChatIds());
   
   logger.info('Checking manager group access', {
     messageChatId,
-    managerGroupChatId,
+    allowedManagerChatIds: [...allowedManagerChatIds],
     isGroup: messageChatId < 0, // Группы имеют отрицательный chat_id
-    matches: messageChatId === managerGroupChatId,
+    matches: allowedManagerChatIds.has(Number(messageChatId)),
   });
 
   // Если callback не из группы менеджеров, отклоняем
-  if (!messageChatId || messageChatId !== managerGroupChatId) {
+  if (!messageChatId || !allowedManagerChatIds.has(Number(messageChatId))) {
     logger.warn('Callback not from manager group', {
       messageChatId,
-      managerGroupChatId,
+      allowedManagerChatIds: [...allowedManagerChatIds],
       fromId: ctx.from?.id,
       username: ctx.from?.username,
     });

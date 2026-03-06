@@ -7,7 +7,7 @@ import { normalizePhone } from '../../utils/phone';
 import { assertOrderTopicNotGeneral, ORDER_GROUP_GENERAL_THREAD_ID } from '../../utils/order-group-guard';
 import { isTestOrder } from '../../utils/test-order-guard';
 import { piiSearchHash } from '../../services/crypto.service';
-import { buildTelegramPrivateTopicLink } from '../../utils/telegram-topic-link';
+import { buildTelegramPrivateTopicLink, buildTopicLinkCallbackData } from '../../utils/telegram-topic-link';
 
 /**
  * Публичная тема «Заказы» (лента): сюда можно слать только короткое уведомление.
@@ -31,12 +31,12 @@ function isClientTopic(threadId: number | null | undefined): threadId is number 
 
 function generalTopicOrderLinkKeyboard(chatId: number, clientThreadId: number, clientMessageId?: number | null) {
   const url = buildTelegramPrivateTopicLink(chatId, clientThreadId, clientMessageId);
-  if (!url) {
-    return Markup.inlineKeyboard([]);
+  const rows: ReturnType<typeof Markup.button.url>[][] = [];
+  if (url) {
+    rows.push([Markup.button.url('Перейти в чат с клиентом', url)]);
   }
-  return Markup.inlineKeyboard([
-    Markup.button.url('Перейти в чат с клиентом', url),
-  ]);
+  rows.push([Markup.button.callback('Если не открылось на телефоне', buildTopicLinkCallbackData(clientThreadId, clientMessageId)) as any]);
+  return Markup.inlineKeyboard(rows as any);
 }
 
 /**
@@ -561,6 +561,7 @@ async function sendBackupFullOrderToOrdersFeed(
   const topicUrl = buildTelegramPrivateTopicLink(chatId, clientThreadId, clientMessageId);
   const keyboard = Markup.inlineKeyboard([
     ...(topicUrl ? [[Markup.button.url('Перейти в тему клиента', topicUrl)]] : []),
+    [Markup.button.callback('Если не открылось на телефоне', buildTopicLinkCallbackData(clientThreadId, clientMessageId))],
     [Markup.button.callback('❌ Отменить заказ', cancelCallback)],
   ]);
   try {

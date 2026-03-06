@@ -43,7 +43,11 @@ export function initBot(): Telegraf {
   bot.catch((err, ctx) => {
     logger.error('Bot error:', err);
     try {
-      ctx.reply('Произошла ошибка. Пожалуйста, попробуйте позже.');
+      if (ctx.callbackQuery) {
+        void ctx.answerCbQuery('Произошла ошибка. Попробуйте позже.').catch(() => {});
+        return;
+      }
+      void ctx.reply('Произошла ошибка. Пожалуйста, попробуйте позже.');
     } catch (e) {
       logger.error('Error sending error message:', e);
     }

@@ -515,12 +515,20 @@ export async function sendToSupportLog(
     return;
   }
   const threadId = config.support.logThreadId;
-  await (ctx.telegram as any).callApi('sendMessage', {
-    chat_id: chatId,
-    ...(threadId ? { message_thread_id: threadId } : {}),
-    text,
-    ...(extra || {}),
-  });
+  try {
+    await (ctx.telegram as any).callApi('sendMessage', {
+      chat_id: chatId,
+      ...(threadId ? { message_thread_id: threadId } : {}),
+      text,
+      ...(extra || {}),
+    });
+  } catch (error) {
+    logger.warn('Failed to write support log message', {
+      chatId,
+      threadId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 export async function startSupport(ctx: Context): Promise<SupportTicket> {
