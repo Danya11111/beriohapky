@@ -7,7 +7,6 @@ import { normalizePhone } from '../../utils/phone';
 import { assertOrderTopicNotGeneral, ORDER_GROUP_GENERAL_THREAD_ID } from '../../utils/order-group-guard';
 import { isTestOrder } from '../../utils/test-order-guard';
 import { piiSearchHash } from '../../services/crypto.service';
-import { buildTelegramPrivateTopicLink, buildTopicLinkCallbackData } from '../../utils/telegram-topic-link';
 
 /**
  * Публичная тема «Заказы» (лента): сюда можно слать только короткое уведомление.
@@ -27,16 +26,6 @@ function isClientTopic(threadId: number | null | undefined): threadId is number 
     threadId !== GENERAL_TOPIC_THREAD_ID &&
     threadId !== ORDERS_FEED_THREAD_ID
   );
-}
-
-function generalTopicOrderLinkKeyboard(chatId: number, clientThreadId: number, clientMessageId?: number | null) {
-  const url = buildTelegramPrivateTopicLink(chatId, clientThreadId, clientMessageId);
-  const rows: ReturnType<typeof Markup.button.url>[][] = [];
-  if (url) {
-    rows.push([Markup.button.url('Перейти в чат с клиентом', url)]);
-  }
-  rows.push([Markup.button.callback('Если не открылось на телефоне', buildTopicLinkCallbackData(clientThreadId, clientMessageId)) as any]);
-  return Markup.inlineKeyboard(rows as any);
 }
 
 /**
@@ -545,42 +534,6 @@ async function sendFullOrderToClientTopic(
   return { sentMessageId: Number(sentMessageId) };
 }
 
-async function sendBackupFullOrderToOrdersFeed(
-  bot: ReturnType<typeof getBot>,
-  chatId: number,
-  ordersChatIsForum: boolean,
-  clientThreadId: number,
-  clientMessageId: number | null,
-  message: string,
-  cancelCallback: string
-): Promise<void> {
-  // User-requested redundancy: also send full order into the Orders feed topic (#Заказы).
-  // This is a safety net if client topic delivery fails or managers miss DMs.
-  const parts = splitTelegramMessage(message);
-  const where = ordersChatIsForum ? { message_thread_id: ORDERS_FEED_THREAD_ID } : {};
-  const topicUrl = buildTelegramPrivateTopicLink(chatId, clientThreadId, clientMessageId);
-  const keyboard = Markup.inlineKeyboard([
-    ...(topicUrl ? [[Markup.button.url('Перейти в тему клиента', topicUrl)]] : []),
-    [Markup.button.callback('Если не открылось на телефоне', buildTopicLinkCallbackData(clientThreadId, clientMessageId))],
-    [Markup.button.callback('❌ Отменить заказ', cancelCallback)],
-  ]);
-  try {
-    await bot.telegram.sendMessage(chatId, `🛟 РЕЗЕРВ: ПОЛНЫЙ ЗАКАЗ\n\n${parts[0]}`, {
-      ...where,
-      reply_markup: keyboard.reply_markup,
-    });
-    for (let i = 1; i < parts.length; i += 1) {
-      await bot.telegram.sendMessage(chatId, parts[i], where as any);
-    }
-  } catch (e) {
-    logger.warn('Backup full order to Orders feed failed', {
-      chatId,
-      clientThreadId,
-      error: e instanceof Error ? e.message : String(e),
-    });
-  }
-}
-
 export async function notifyManagerPaymentRequest(order: PaymentRequestNotification): Promise<void> {
   try {
     const chatId = config.orders.groupChatId ?? Number(config.managers.groupChatId);
@@ -681,9 +634,11 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
         try {
           const shortNotification =
             `🛒 Новый заказ оформлен\n` +
+            `Заказ: #${order.orderNumber}\n` +
             `Клиент: ${order.customerName || 'Клиент'}\n` +
+            `Телефон: ${order.customerPhone}\n` +
             `Сумма: ${order.total.toFixed(0)} ₽\n` +
-            `Перейти к заказу: тема не создана, детали в ЛС менеджерам`;
+            `Тема клиента не создана, детали отправлены менеджерам`;
           await bot.telegram.sendMessage(chatId, shortNotification, ordersChatIsForum ? { message_thread_id: ORDERS_FEED_THREAD_ID } : {});
           logger.info('Order short notification sent to General (no client topic)', { orderId: order.orderId, orderNumber: order.orderNumber });
         } catch (e) {
@@ -727,27 +682,17 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
       );
       void touchOrderTopic(chatId, safeThreadId);
 
-      // Redundancy (user request): also send the full order to the Orders feed topic.
-      await sendBackupFullOrderToOrdersFeed(
-        bot,
-        chatId,
-        ordersChatIsForum,
-        safeThreadId,
-        sentMessageId,
-        message,
-        cancelCallback
-      );
-
       // В общую тему «Заказы» — только краткое уведомление (тестовые заказы не слать в General)
       if (!isTestOrder(order.comment, order.cardText)) {
         try {
           const shortNotification =
             `🛒 Новый заказ оформлен\n` +
+            `Заказ: #${order.orderNumber}\n` +
             `Клиент: ${order.customerName || 'Клиент'}\n` +
+            `Телефон: ${order.customerPhone}\n` +
             `Сумма: ${order.total.toFixed(0)} ₽`;
           await bot.telegram.sendMessage(chatId, shortNotification, {
             message_thread_id: ORDERS_FEED_THREAD_ID,
-            reply_markup: generalTopicOrderLinkKeyboard(chatId, safeThreadId, sentMessageId).reply_markup,
           });
           logger.info('Order short notification sent to General', { orderNumber: order.orderNumber, clientTopicId: safeThreadId });
         } catch (shortErr) {
@@ -759,24 +704,14 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
     } catch (error) {
       logger.error('Failed to send payment request to manager group:', error);
       await sendToManagers();
-      // Even if sending to client topic failed, try to put full order into Orders feed as a backup.
-      if (isClientTopic(clientThreadId)) {
-        await sendBackupFullOrderToOrdersFeed(
-          bot,
-          chatId,
-          ordersChatIsForum,
-          Number(clientThreadId),
-          null,
-          message,
-          cancelCallback
-        );
-      }
       // If full order failed to send to client topic (permissions/network), still send short notification to orders feed.
       if (!isTestOrder(order.comment, order.cardText)) {
         try {
           const shortNotification =
             `🛒 Новый заказ оформлен\n` +
+            `Заказ: #${order.orderNumber}\n` +
             `Клиент: ${order.customerName || 'Клиент'}\n` +
+            `Телефон: ${order.customerPhone}\n` +
             `Сумма: ${order.total.toFixed(0)} ₽\n` +
             `Детали: временно недоступны в теме (смотрите ЛС менеджерам)`;
           await bot.telegram.sendMessage(chatId, shortNotification, ordersChatIsForum ? { message_thread_id: ORDERS_FEED_THREAD_ID } : {});
@@ -851,9 +786,8 @@ export async function notifyManagerPaymentReceipt(
           await bot.telegram.sendPhoto(
             parseInt(managerId, 10),
             { source: receipt.imageBuffer, filename: receipt.fileName || 'receipt.jpg' },
-            { 
-              caption,
-              reply_markup: keyboard.reply_markup
+            {
+              caption: `${caption}\n\nПодтверждение оплаты выполняется только в теме клиента в супергруппе.`,
             }
           );
           logger.info(`Payment receipt sent to manager ${managerId} for order ${receipt.orderNumber}`);
