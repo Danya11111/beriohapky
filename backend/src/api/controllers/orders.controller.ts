@@ -19,6 +19,7 @@ import { calculateDeliveryContext } from '../../services/delivery-calculation.se
 import { guardTestOrderCreate, guardTestOrderRollback } from '../../utils/test-order-guard';
 import { reservePromocodeUsage, validatePromocode } from '../../services/promo.service';
 import { decrypt, encrypt, piiSearchHash } from '../../services/crypto.service';
+import { refundOrderBonusesIfSpent } from '../../services/order-bonus.service';
 
 /** Normalize delivery time for DB TIME column: "11:00-13:00" -> "11:00", "09:00" -> "09:00". */
 function deliveryTimeForDb(timeStr: string | null | undefined): string | null {
@@ -491,25 +492,8 @@ class OrdersController {
 
       const order = orderResult.rows[0];
 
-      // Reserve bonuses immediately to avoid double spend
-      if (bonusUsed > 0) {
-        const updatedBonus = await client.query(
-          `UPDATE users
-           SET bonus_balance = bonus_balance - $1,
-               updated_at = NOW()
-           WHERE id = $2 AND bonus_balance >= $1
-           RETURNING bonus_balance`,
-          [bonusUsed, userId]
-        );
-        if (!updatedBonus.rows.length) {
-          throw new ValidationError('Недостаточно бонусов для списания');
-        }
-        await client.query(
-          `INSERT INTO bonus_history (user_id, order_id, type, amount, description)
-           VALUES ($1, $2, 'used', $3, $4)`,
-          [userId, order.id, bonusUsed, 'ORDER_BONUS_SPEND']
-        );
-      }
+      // Бонусы списываем только после подтверждения оплаты менеджером.
+      // На этапе создания заказа сохраняем только рассчитанное bonus_used.
 
       if (promocodeCode) {
         const reserved = await reservePromocodeUsage(client, promocodeCode);
@@ -898,19 +882,11 @@ class OrdersController {
 
     const bonusUsed = Number(order.bonus_used) || 0;
 
-    if (bonusUsed > 0) {
-      await db.query(
-        `UPDATE users
-         SET bonus_balance = bonus_balance + $1, updated_at = NOW()
-         WHERE id = $2`,
-        [bonusUsed, order.user_id]
-      );
-      await db.query(
-        `INSERT INTO bonus_history (user_id, order_id, type, amount, description)
-         VALUES ($1, $2, 'cancelled', $3, 'ORDER_BONUS_REFUND')`,
-        [order.user_id, order.id, bonusUsed]
-      );
-    }
+    await refundOrderBonusesIfSpent(db, {
+      userId: Number(order.user_id),
+      orderId: Number(order.id),
+      bonusUsed,
+    });
 
     await db.query(
       `UPDATE orders SET status = $1 WHERE id = $2`,

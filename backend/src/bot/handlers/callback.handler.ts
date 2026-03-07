@@ -4,6 +4,7 @@ import { config } from '../../config';
 import { ORDER_STATUSES, PAYMENT_STATUSES } from '../../utils/constants';
 import { logger } from '../../utils/logger';
 import { getLoyaltyInfoByTelegramId, upsertUserFromTelegram } from '../../services/loyalty.service';
+import { refundOrderBonusesIfSpent, spendOrderBonusesIfNeeded } from '../../services/order-bonus.service';
 import {
   clearSupportPending,
   clearSupportSession,
@@ -331,15 +332,12 @@ export async function handleCallback(ctx: Context): Promise<void> {
 
     const bonusUsed = Number(order.bonus_used || 0);
     const bonusAccrued = Number(order.bonus_accrued || 0);
-    if (bonusUsed > 0 && order.user_id) {
-      await db.query(
-        `UPDATE users SET bonus_balance = bonus_balance + $1, updated_at = NOW() WHERE id = $2`,
-        [bonusUsed, order.user_id]
-      );
-      await db.query(
-        `INSERT INTO bonus_history (user_id, order_id, type, amount, description) VALUES ($1, $2, 'cancelled', $3, $4)`,
-        [order.user_id, orderId, bonusUsed, 'ORDER_BONUS_REFUND']
-      );
+    if (order.user_id) {
+      await refundOrderBonusesIfSpent(db, {
+        userId: Number(order.user_id),
+        orderId,
+        bonusUsed,
+      });
     }
     if (bonusAccrued > 0 && order.user_id) {
       await db.query(
@@ -581,16 +579,6 @@ export async function handleCallback(ctx: Context): Promise<void> {
 
     // Общий блок обработки после успешного обновления (работает для обычного и принудительного)
 
-    await db.query(
-      `INSERT INTO order_status_history (order_id, status, comment)
-       VALUES ($1, $2, $3)`,
-      [
-        orderId,
-        action === 'confirm' ? ORDER_STATUSES.CONFIRMED : ORDER_STATUSES.CANCELLED,
-        `Оплата ${action === 'confirm' ? 'подтверждена' : 'не прошла'} менеджером ${managerLabel} (${manager?.id || 'unknown'})`,
-      ]
-    );
-
     const orderDetailsResult = await db.query(
       `SELECT o.order_number,
               o.subtotal,
@@ -615,6 +603,33 @@ export async function handleCallback(ctx: Context): Promise<void> {
 
       let bonusAccrued = 0;
       try {
+        if (action === 'confirm' && userId && bonusUsed > 0) {
+          try {
+            await spendOrderBonusesIfNeeded(db, {
+              userId,
+              orderId,
+              bonusUsed,
+            });
+          } catch (bonusSpendError) {
+            await db.query(
+              `UPDATE orders
+               SET payment_status = $1,
+                   status = $2,
+                   payment_confirmed_by = NULL,
+                   payment_confirmed_at = NULL,
+                   updated_at = NOW()
+               WHERE id = $3`,
+              [PAYMENT_STATUSES.PENDING_CONFIRMATION, ORDER_STATUSES.PENDING, orderId]
+            );
+            await ctx.answerCbQuery(
+              bonusSpendError instanceof Error
+                ? bonusSpendError.message.slice(0, 180)
+                : 'Не удалось списать бонусы'
+            );
+            return;
+          }
+        }
+
         // Начисляем кэшбэк только при подтверждении оплаты (confirm). При списании бонусов кэшбэк не начисляется (либо копить, либо тратить).
         if (action === 'confirm' && userId && telegramId && bonusAccruedExisting <= 0 && bonusUsed === 0) {
           const loyalty = await getLoyaltyInfoByTelegramId(telegramId);
@@ -641,20 +656,11 @@ export async function handleCallback(ctx: Context): Promise<void> {
 
         // При отмене/неоплате: возвращаем потраченные бонусы (bonus_used) и отменяем ранее начисленный кэшбэк (bonus_accrued), не начисляя новый.
         if (action === 'reject' && userId && telegramId) {
-          if (bonusUsed > 0) {
-            await db.query(
-              `UPDATE users
-               SET bonus_balance = bonus_balance + $1,
-                   updated_at = NOW()
-               WHERE id = $2`,
-              [bonusUsed, userId]
-            );
-            await db.query(
-              `INSERT INTO bonus_history (user_id, order_id, type, amount, description)
-               VALUES ($1, $2, 'cancelled', $3, $4)`,
-              [userId, orderId, bonusUsed, 'ORDER_BONUS_REFUND']
-            );
-          }
+          await refundOrderBonusesIfSpent(db, {
+            userId,
+            orderId,
+            bonusUsed,
+          });
           if (bonusAccruedExisting > 0) {
             await db.query(
               `UPDATE users
@@ -681,6 +687,16 @@ export async function handleCallback(ctx: Context): Promise<void> {
           error: bonusError instanceof Error ? bonusError.message : String(bonusError),
         });
       }
+
+      await db.query(
+        `INSERT INTO order_status_history (order_id, status, comment)
+         VALUES ($1, $2, $3)`,
+        [
+          orderId,
+          action === 'confirm' ? ORDER_STATUSES.CONFIRMED : ORDER_STATUSES.CANCELLED,
+          `Оплата ${action === 'confirm' ? 'подтверждена' : 'не прошла'} менеджером ${managerLabel} (${manager?.id || 'unknown'})`,
+        ]
+      );
 
       const itemsResult = await db.query(
         `SELECT product_name, product_price, quantity, total
