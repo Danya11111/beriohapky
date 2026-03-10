@@ -25,6 +25,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
   touch-action: pan-y;
+  overscroll-behavior-y: contain; /* Не даём overscroll внизу/вверху сворачивать Mini App */
   background: radial-gradient(circle at top right, rgba(200, 63, 127, 0.06), transparent 50%), var(--bg-main);
 }
 

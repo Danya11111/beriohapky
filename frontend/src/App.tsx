@@ -353,6 +353,11 @@ function App() {
       WebApp.ready();
       WebApp.expand();
       try { WebApp.disableClosingConfirmation?.(); } catch { /* ignore */ }
+      // Отключаем закрытие Mini App свайпом вниз — иначе при скролле внизу каталога
+      // overscroll ошибочно сворачивает приложение. Закрыть можно только через хедер.
+      try {
+        (window as { Telegram?: { WebApp?: { disableVerticalSwipes?: () => void } } }).Telegram?.WebApp?.disableVerticalSwipes?.();
+      } catch { /* ignore */ }
 
       const getThemeColor = (varName: string, fallback: `#${string}`): `#${string}` => {
         const value = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();

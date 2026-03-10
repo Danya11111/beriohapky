@@ -744,7 +744,7 @@ export async function handleCallback(ctx: Context): Promise<void> {
         `🕒 Время оформления: ${formattedTime}\n` +
         (action === 'confirm'
           ? '\nОплата завершена, чек сформирован. Спасибо за заказ!'
-          : `\nСоздана тема в поддержке с сообщением «Оплата не прошла».${rejectExtra}`);
+          : `\n${rejectExtra}`);
 
       await ctx.telegram.sendMessage(Number(orderDetails.telegram_id), message);
     }
