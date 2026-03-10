@@ -4,6 +4,7 @@ import { db } from '../../database/connection';
 import { cache } from '../../database/redis';
 import { config } from '../../config';
 import { logger } from '../../utils/logger';
+import { formatClientTopicName } from '../../utils/client-topic-name';
 
 export type SupportTicketStatus = 'open' | 'closed';
 
@@ -40,6 +41,15 @@ function getCandidateSupportGroupChatIds(): number[] {
   return [...new Set(ids)];
 }
 
+/** Единая группа для тем клиентов (заказы + поддержка). */
+function getClientTopicsGroupChatId(): number | null {
+  const id = config.orders.groupChatId ?? config.support.groupChatId ?? Number(config.managers.groupChatId);
+  return Number.isFinite(id) ? Number(id) : null;
+}
+
+/**
+ * Единая группа для тем клиентов: заказы и поддержка — одна тема на клиента.
+ */
 export async function resolveSupportGroupChatIdForTelegramId(telegramId: number): Promise<number | null> {
   const openTicket = await getOpenTicketByTelegramId(telegramId);
   if (openTicket?.groupChatId) {
@@ -58,7 +68,7 @@ export async function resolveSupportGroupChatIdForTelegramId(telegramId: number)
     }
   }
 
-  return config.orders.groupChatId ?? getSupportGroupChatId();
+  return getClientTopicsGroupChatId();
 }
 
 function supportSessionKey(telegramId: number): string {
@@ -559,13 +569,13 @@ export async function startSupport(ctx: Context): Promise<SupportTicket> {
   }
 
   const customerName = [user.first_name, (user as any).last_name].filter(Boolean).join(' ').trim() || null;
+  const topicName = formatClientTopicName(customerName, user.username || null, user.id);
   const userLabel = formatUserLabel({
     id: user.id,
     username: user.username,
     first_name: user.first_name,
     last_name: (user as any).last_name,
   });
-  const topicName = `🆘 ${userLabel}`;
   const ensured = await ensurePersistentSupportTicket(
     ctx.telegram,
     {
@@ -725,8 +735,7 @@ export async function openPaymentRejectedTopic(
   );
   const username = userRow.rows[0]?.telegram_username || null;
   const userLabel = username ? `@${username}` : `id:${clientTelegramId}`;
-
-  const topicName = `🆘 ${userLabel}`;
+  const topicName = formatClientTopicName(null, username, clientTelegramId);
   const ensured = await ensurePersistentSupportTicket(
     telegram,
     { id: clientTelegramId, username: username || undefined },

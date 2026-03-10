@@ -3,13 +3,10 @@ import { config } from '../../config';
 import { logger } from '../../utils/logger';
 import {
   clearSupportPending,
-  clearSupportSession,
   closeTicket,
   ensurePersistentTicketByThreadId,
   getOpenTicketByTelegramId,
   getSupportGroupChatId,
-  getSupportPending,
-  getSupportSession,
   markTicketClientMessage,
   markTicketManagerResponse,
   reopenTicketForConversation,
@@ -166,17 +163,6 @@ async function notifyFallbackSupport(
       }
     }
   }
-
-  for (const managerId of config.managers.telegramIds || []) {
-    const numericId = Number(managerId);
-    if (!Number.isFinite(numericId)) continue;
-    const dmHeader = `🆘 Поддержка от клиента ${clientLabel}`;
-    if (text) {
-      await sendMessageSafe(ctx, numericId, `${dmHeader}\n\n${text}`);
-    } else {
-      await sendMessageSafe(ctx, numericId, dmHeader);
-    }
-  }
 }
 
 export async function handleSupportRouting(ctx: Context, next: () => Promise<void>): Promise<void> {
@@ -290,48 +276,24 @@ export async function handleSupportRouting(ctx: Context, next: () => Promise<voi
       return next();
     }
 
-    const session = await getSupportSession(user.id);
-    const pending = session ? null : await getSupportPending(user.id);
-    if (!session && !pending) {
-      return next();
-    }
-
-    // Create / reuse topic only on the first real client message after entering support mode
-    if (!session && pending) {
-      let started = false;
+    // Любое сообщение (не команда, не кнопка меню) идёт в поддержку:
+    // если есть открытая тема — пишем туда, иначе создаём новую
+    let ticket = await getOpenTicketByTelegramId(user.id);
+    if (!ticket) {
       try {
-        await startSupport(ctx);
-        started = true;
+        ticket = await startSupport(ctx);
       } catch (error) {
-        logger.error('Failed to create support ticket on first message', {
+        logger.error('Failed to create support ticket for client message', {
           error: error instanceof Error ? error.message : String(error),
           fromId: user.id,
         });
         await notifyFallbackSupport(ctx, user, message);
-        await clearSupportPending(user.id);
         await ctx.reply('Ваш запрос отправлен менеджеру. Ответ придет в этот чат.');
         return;
-      } finally {
-        if (started) {
-          await clearSupportPending(user.id);
-        }
-      }
-    }
-
-    let ticket = await getOpenTicketByTelegramId(user.id);
-    if (!ticket && session) {
-      try {
-        ticket = await startSupport(ctx);
-      } catch (error) {
-        logger.error('Failed to resume support ticket from active session', {
-          error: error instanceof Error ? error.message : String(error),
-          fromId: user.id,
-        });
       }
     }
     if (!ticket) {
-      await clearSupportSession(user.id);
-      await ctx.reply('Чат поддержки уже закрыт. Нажмите «Написать в поддержку» ещё раз.');
+      await ctx.reply('Не удалось создать чат поддержки. Попробуйте позже.');
       return;
     }
 

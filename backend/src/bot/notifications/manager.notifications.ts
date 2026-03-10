@@ -7,6 +7,7 @@ import { normalizePhone } from '../../utils/phone';
 import { assertOrderTopicNotGeneral, ORDER_GROUP_GENERAL_THREAD_ID } from '../../utils/order-group-guard';
 import { isTestOrder } from '../../utils/test-order-guard';
 import { piiSearchHash } from '../../services/crypto.service';
+import { formatClientTopicName } from '../../utils/client-topic-name';
 
 /**
  * Публичная тема «Заказы» (лента): сюда можно слать только короткое уведомление.
@@ -92,7 +93,8 @@ export async function getOrCreateOrderTopic(
   groupChatId: number,
   customerName: string,
   customerPhone: string,
-  telegramId?: number | null
+  telegramId?: number | null,
+  customerTelegramUsername?: string | null
 ): Promise<number | null> {
   const normalized = normalizePhone(customerPhone || '').trim();
   const phoneSearchHash = normalized ? piiSearchHash('phone', normalized) : null;
@@ -100,7 +102,7 @@ export async function getOrCreateOrderTopic(
   const safeTelegramId = telegramId != null && Number.isFinite(telegramId) ? Number(telegramId) : null;
   const topicName =
     safeTelegramId != null
-      ? `Клиент ${safeTelegramId}`.slice(0, 128)
+      ? formatClientTopicName(customerName || null, customerTelegramUsername || null, safeTelegramId)
       : [customerName || 'Клиент', customerPhone || ''].filter(Boolean).join(' · ').slice(0, 128);
 
   const lockId = safeTelegramId != null ? `tg:${safeTelegramId}` : phoneSearchHash ? `ph:${phoneSearchHash}` : `pn:${phoneKey}`;
@@ -344,31 +346,11 @@ interface NewOrderNotification {
 }
 
 export async function notifyManagerNewOrder(order: NewOrderNotification): Promise<void> {
-  try {
-    const bot = getBot();
-    
-    const message = 
-      `🆕 НОВЫЙ ЗАКАЗ\n\n` +
-      `📦 Номер заказа: #${order.orderNumber}\n` +
-      `👤 Клиент: ${order.customerName}\n` +
-      `📱 Телефон: ${order.customerPhone}\n` +
-      `💰 Сумма: ${order.total.toFixed(2)} ₽\n` +
-      `📦 Товаров: ${order.itemsCount}\n` +
-      `🚚 Тип доставки: ${order.deliveryType === 'delivery' ? 'Доставка' : 'Самовывоз'}\n\n` +
-      `Заказ создан через Telegram Bot.`;
-
-    // Отправка уведомления всем менеджерам
-    for (const managerId of config.managers.telegramIds) {
-      try {
-        await bot.telegram.sendMessage(parseInt(managerId), message);
-        logger.info(`New order notification sent to manager ${managerId}`);
-      } catch (error) {
-        logger.error(`Failed to send notification to manager ${managerId}:`, error);
-      }
-    }
-  } catch (error) {
-    logger.error('Failed to send manager notification:', error);
-  }
+  logger.info('notifyManagerNewOrder called (notifications go to client topic in group only)', {
+    orderNumber: order.orderNumber,
+    customerName: order.customerName,
+  });
+  // Уведомления о заказах отправляются только в тему клиента в группе, не в ЛС менеджерам.
 }
 
 interface PaymentRequestNotification {
@@ -536,7 +518,7 @@ async function sendFullOrderToClientTopic(
 
 export async function notifyManagerPaymentRequest(order: PaymentRequestNotification): Promise<void> {
   try {
-    const chatId = config.orders.groupChatId ?? Number(config.managers.groupChatId);
+    const chatId = config.orders.groupChatId ?? config.support.groupChatId ?? Number(config.managers.groupChatId);
     const bot = getBot();
 
     // Если группа не в режиме «Темы» (форум), полный заказ в группу не отправляем — иначе всё попадает в общий чат.
@@ -562,7 +544,7 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
     // Тема на клиента: все уведомления по заказу — в эту тему (только если группа с темами)
     const clientThreadId =
       Number.isFinite(chatId) && ordersChatIsForum
-        ? await getOrCreateOrderTopic(chatId, order.customerName, order.customerPhone, order.customerTelegramId)
+        ? await getOrCreateOrderTopic(chatId, order.customerName, order.customerPhone, order.customerTelegramId, order.customerTelegramUsername)
         : null;
     const itemsText = order.items
       .map(
@@ -605,31 +587,15 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
       Markup.button.callback('❌ Отменить заказ', cancelCallback),
     ]);
 
-    const sendToManagers = async () => {
-      if (!config.managers.telegramIds.length) {
-        logger.warn('Manager telegram ids are not configured');
-        return;
-      }
-      for (const managerId of config.managers.telegramIds) {
-        try {
-          await bot.telegram.sendMessage(parseInt(managerId, 10), message);
-        } catch (error) {
-          logger.error(`Failed to send payment request to manager ${managerId}:`, error);
-        }
-      }
-    };
-
     if (!Number.isFinite(chatId)) {
       logger.warn('Manager group chat id is not configured');
-      await sendToManagers();
       return;
     }
 
-    // Fallback: if client topic not found or is General — do NOT send full order to General; only short line + managers.
+    // Fallback: if client topic not found or is General — только короткое уведомление в общую тему.
     // Полный заказ — только в персональную тему клиента. В General (thread_id=1) — никогда.
     if (!isClientTopic(clientThreadId)) {
-      logger.warn('Order topic not created or is General, sending to managers only', { orderId: order.orderId, orderNumber: order.orderNumber, clientThreadId: clientThreadId ?? null });
-      await sendToManagers();
+      logger.warn('Order topic not created or is General', { orderId: order.orderId, orderNumber: order.orderNumber, clientThreadId: clientThreadId ?? null });
       if (!isTestOrder(order.comment, order.cardText)) {
         try {
           const shortNotification =
@@ -638,7 +604,7 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
             `Клиент: ${order.customerName || 'Клиент'}\n` +
             `Телефон: ${order.customerPhone}\n` +
             `Сумма: ${order.total.toFixed(0)} ₽\n` +
-            `Тема клиента не создана, детали отправлены менеджерам`;
+            `Тема клиента не создана`;
           await bot.telegram.sendMessage(chatId, shortNotification, ordersChatIsForum ? { message_thread_id: ORDERS_FEED_THREAD_ID } : {});
           logger.info('Order short notification sent to General (no client topic)', { orderId: order.orderId, orderNumber: order.orderNumber });
         } catch (e) {
@@ -653,11 +619,10 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
     // Жёсткая защита: ни при каких условиях не слать полный заказ в General
     const safeThreadId = Number(clientThreadId);
     if (safeThreadId === GENERAL_TOPIC_THREAD_ID || safeThreadId === ORDERS_FEED_THREAD_ID || !Number.isFinite(safeThreadId)) {
-      logger.error('Order notifications: client thread is General or invalid, sending to managers only', { orderId: order.orderId, orderNumber: order.orderNumber, clientThreadId });
-      await sendToManagers();
+      logger.error('Order notifications: client thread is General or invalid', { orderId: order.orderId, orderNumber: order.orderNumber, clientThreadId });
       if (!isTestOrder(order.comment, order.cardText)) {
         try {
-          await bot.telegram.sendMessage(chatId, `🛒 Новый заказ #${order.orderNumber} — ${order.customerName || 'Клиент'} — ${order.total.toFixed(0)} ₽. Детали в ЛС.`, {
+          await bot.telegram.sendMessage(chatId, `🛒 Новый заказ #${order.orderNumber} — ${order.customerName || 'Клиент'} — ${order.total.toFixed(0)} ₽`, {
             message_thread_id: ORDERS_FEED_THREAD_ID,
           });
           logger.info('Order short notification sent to General (client thread invalid)', { orderId: order.orderId, orderNumber: order.orderNumber });
@@ -703,8 +668,6 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
       }
     } catch (error) {
       logger.error('Failed to send payment request to manager group:', error);
-      await sendToManagers();
-      // If full order failed to send to client topic (permissions/network), still send short notification to orders feed.
       if (!isTestOrder(order.comment, order.cardText)) {
         try {
           const shortNotification =
@@ -713,7 +676,7 @@ export async function notifyManagerPaymentRequest(order: PaymentRequestNotificat
             `Клиент: ${order.customerName || 'Клиент'}\n` +
             `Телефон: ${order.customerPhone}\n` +
             `Сумма: ${order.total.toFixed(0)} ₽\n` +
-            `Детали: временно недоступны в теме (смотрите ЛС менеджерам)`;
+            `Детали временно недоступны в теме`;
           await bot.telegram.sendMessage(chatId, shortNotification, ordersChatIsForum ? { message_thread_id: ORDERS_FEED_THREAD_ID } : {});
         } catch (e) {
           logger.warn('Failed to send short order notification after full send failure', { orderId: order.orderId, error: e });
@@ -729,7 +692,7 @@ export async function notifyManagerPaymentReceipt(
   receipt: PaymentReceiptNotification
 ): Promise<void> {
   try {
-    const chatId = config.orders.groupChatId ?? Number(config.managers.groupChatId);
+    const chatId = config.orders.groupChatId ?? config.support.groupChatId ?? Number(config.managers.groupChatId);
     const bot = getBot();
     const orderRow = await db.query<{ manager_notification_thread_id: number | null }>(
       `SELECT manager_notification_thread_id FROM orders WHERE id = $1`,
@@ -776,36 +739,8 @@ export async function notifyManagerPaymentReceipt(
       inlineKeyboard: keyboard.reply_markup?.inline_keyboard,
     });
 
-    const sendToManagers = async () => {
-      if (!config.managers.telegramIds.length) {
-        logger.warn('Manager telegram ids are not configured');
-        return;
-      }
-      for (const managerId of config.managers.telegramIds) {
-        try {
-          await bot.telegram.sendPhoto(
-            parseInt(managerId, 10),
-            { source: receipt.imageBuffer, filename: receipt.fileName || 'receipt.jpg' },
-            {
-              caption: `${caption}\n\nПодтверждение оплаты выполняется только в теме клиента в супергруппе.`,
-            }
-          );
-          logger.info(`Payment receipt sent to manager ${managerId} for order ${receipt.orderNumber}`);
-        } catch (error) {
-          logger.error(`Failed to send receipt to manager ${managerId}:`, {
-            error,
-            managerId,
-            orderId: receipt.orderId,
-            errorMessage: error instanceof Error ? error.message : String(error),
-            stack: error instanceof Error ? error.stack : undefined
-          });
-        }
-      }
-    };
-
     if (!Number.isFinite(chatId)) {
       logger.warn('Manager group chat id is not configured');
-      await sendToManagers();
       return;
     }
 
@@ -817,7 +752,8 @@ export async function notifyManagerPaymentReceipt(
           Number(chatId),
           receipt.customerName,
           receipt.customerPhone,
-          receipt.customerTelegramId ?? null
+          receipt.customerTelegramId ?? null,
+          receipt.customerTelegramUsername ?? null
         );
         if (isClientTopic(created)) {
           threadId = created;
@@ -829,7 +765,7 @@ export async function notifyManagerPaymentReceipt(
           });
         }
       } catch (e) {
-        logger.warn('Receipt: failed to resolve/create client topic; will send to managers only', {
+        logger.warn('Receipt: failed to resolve/create client topic', {
           orderId: receipt.orderId,
           orderNumber: receipt.orderNumber,
           error: e instanceof Error ? e.message : String(e),
@@ -838,19 +774,17 @@ export async function notifyManagerPaymentReceipt(
     }
 
     if (!isClientTopic(threadId)) {
-      logger.warn('No client topic for receipt, sending to managers only', {
+      logger.warn('No client topic for receipt', {
         orderId: receipt.orderId,
         orderNumber: receipt.orderNumber,
         threadId: threadId ?? null,
       });
-      await sendToManagers();
       return;
     }
 
     const receiptThreadId = Number(threadId);
     if (receiptThreadId === GENERAL_TOPIC_THREAD_ID || receiptThreadId === ORDERS_FEED_THREAD_ID || !Number.isFinite(receiptThreadId)) {
-      logger.error('Receipt: thread is General or invalid, not sending to group', { orderId: receipt.orderId, orderNumber: receipt.orderNumber, threadId });
-      await sendToManagers();
+      logger.error('Receipt: thread is General or invalid', { orderId: receipt.orderId, orderNumber: receipt.orderNumber, threadId });
       return;
     }
 
@@ -892,9 +826,8 @@ export async function notifyManagerPaymentReceipt(
         errorMessage: error instanceof Error ? error.message : String(error),
         stack: error instanceof Error ? error.stack : undefined
       });
-      await sendToManagers();
     }
   } catch (error) {
-    logger.error('Failed to send payment receipt to managers:', error);
+    logger.error('Failed to send payment receipt:', error);
   }
 }
