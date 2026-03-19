@@ -149,6 +149,9 @@ export async function getAdminConfig(): Promise<AdminConfig> {
   return (res.data?.data ?? { features: {}, role: 'owner', dashboardEnabled: true }) as AdminConfig;
 }
 
+/** Таймаут для загрузки изображений и операций с каталогом (90 сек). */
+export const ADMIN_CATALOG_TIMEOUT_MS = 90000;
+
 export async function uploadAdminProductImage(payload: {
   fileName: string;
   contentType: string;
@@ -156,7 +159,8 @@ export async function uploadAdminProductImage(payload: {
 }): Promise<string> {
   const res = await apiClient.post<{ success: true; data: { url: string } }>(
     '/api/admin/catalog/products/upload-image',
-    payload
+    payload,
+    { timeout: ADMIN_CATALOG_TIMEOUT_MS }
   );
   return res.data?.data?.url ?? '';
 }

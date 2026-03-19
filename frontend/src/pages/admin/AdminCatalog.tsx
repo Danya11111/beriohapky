@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { isAxiosError } from 'axios';
 import apiClient from '../../api/client';
-import { uploadAdminProductImage } from '../../api/admin.api';
+import { uploadAdminProductImage, ADMIN_CATALOG_TIMEOUT_MS } from '../../api/admin.api';
 import { resolveImageUrl } from '../../utils/image';
 import './admin.css';
 
@@ -53,8 +53,8 @@ async function fileToDataUrl(file: File): Promise<string> {
 }
 
 async function prepareImageForUpload(file: File): Promise<{ dataBase64: string; contentType: string }> {
-  const MAX_SIDE = 1600;
-  const jpegQuality = 0.82;
+  const MAX_SIDE = 1200;
+  const jpegQuality = 0.76;
   const dataUrl = await fileToDataUrl(file);
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
@@ -293,10 +293,11 @@ export default function AdminCatalog() {
           alert('Введите название новой категории');
           return;
         }
-        const categoryRes = await apiClient.post<{ success: true; data: Category }>('/api/admin/catalog/categories', {
-          name: newCategoryNameForProduct.trim(),
-          is_active: true,
-        });
+        const categoryRes = await apiClient.post<{ success: true; data: Category }>(
+          '/api/admin/catalog/categories',
+          { name: newCategoryNameForProduct.trim(), is_active: true },
+          { timeout: ADMIN_CATALOG_TIMEOUT_MS }
+        );
         categoryId = categoryRes.data?.data?.id;
         await fetchCategories();
       }
@@ -310,9 +311,13 @@ export default function AdminCatalog() {
             : Number(editingProduct.cost_price),
       };
       if (editingProduct.id) {
-        await apiClient.put(`/api/admin/catalog/products/${editingProduct.id}`, payload);
+        await apiClient.put(`/api/admin/catalog/products/${editingProduct.id}`, payload, {
+          timeout: ADMIN_CATALOG_TIMEOUT_MS,
+        });
       } else {
-        await apiClient.post('/api/admin/catalog/products', payload);
+        await apiClient.post('/api/admin/catalog/products', payload, {
+          timeout: ADMIN_CATALOG_TIMEOUT_MS,
+        });
       }
       setEditingProduct(null);
       setNewCategoryNameForProduct('');
