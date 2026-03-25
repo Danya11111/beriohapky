@@ -256,6 +256,11 @@ function validateEnv(): void {
         throw new Error(`Environment variable ${key} is required in production`);
       }
     });
+    if (!config.telegram.webhookSecret) {
+      throw new Error(
+        'TELEGRAM_WEBHOOK_SECRET is required in production. Refusing to start without webhook secret enforcement.'
+      );
+    }
   }
 
   // 152-ФЗ: ПДн хранятся только в зашифрованном виде. Ключи только из ENV — без них приложение не стартует.

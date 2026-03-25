@@ -34,5 +34,22 @@ export function adminAuditLog(req: Request, _res: Response, next: NextFunction):
     role,
     ipMasked,
   });
+  const startedAt = Date.now();
+  _res.on('finish', () => {
+    logger.info('Admin action result', {
+      path,
+      method,
+      telegramId,
+      role,
+      action: req.adminAudit?.action,
+      targetEntityType: req.adminAudit?.targetEntityType,
+      targetEntityId: req.adminAudit?.targetEntityId,
+      reason: req.adminAudit?.reason,
+      statusCode: _res.statusCode,
+      result: _res.statusCode >= 400 ? 'failure' : 'success',
+      durationMs: Date.now() - startedAt,
+      timestamp: new Date().toISOString(),
+    });
+  });
   next();
 }

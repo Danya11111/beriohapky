@@ -7,6 +7,8 @@ import type { AdminAnalyticsData } from '../../api/admin.api';
 import { getAdminExportUsersReportJson, downloadAdminExportUsersReport, type UserReportRow } from '../../api/admin.api';
 import { getDashboardReportPrintHtml } from './dashboardReportPrintHtml';
 import DashboardReportPrint from './DashboardReportPrint';
+import { useAdminPermissions } from '../../hooks/useAdminPermissions';
+import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
 import './admin.css';
 
 const isTelegramWebApp = typeof window !== 'undefined' && typeof (window as unknown as { Telegram?: { WebApp?: unknown } }).Telegram?.WebApp !== 'undefined';
@@ -191,6 +193,9 @@ export default function AdminExport() {
   }, [printUsersAfterLoad, usersReportData, usersReportLoading]);
 
   const [usersDownloading, setUsersDownloading] = useState<'xlsx' | null>(null);
+  const { hasPermission } = useAdminPermissions();
+  const canExportCsv = hasPermission(ADMIN_PERMISSIONS.EXPORT_CSV) || hasPermission(ADMIN_PERMISSIONS.USERS_EXPORT_CSV);
+  const canExportXlsx = hasPermission(ADMIN_PERMISSIONS.EXPORT_XLSX) || hasPermission(ADMIN_PERMISSIONS.USERS_EXPORT_XLSX);
 
   const handleDownloadUsersXlsx = useCallback(async () => {
     try {
@@ -302,7 +307,7 @@ export default function AdminExport() {
       <section className="admin-card admin-export-no-print" style={{ marginBottom: '24px' }}>
         <div className="admin-card-title">Экспорт по пользователям</div>
         <div className="admin-filters" style={{ flexWrap: 'wrap', gap: '10px' }}>
-          {features?.exportXlsx !== false && (
+          {features?.exportXlsx !== false && canExportXlsx && (
             <button type="button" onClick={handleDownloadUsersXlsx} disabled={usersDownloading !== null} className="admin-btn admin-btn-primary" aria-busy={usersDownloading === 'xlsx'} aria-label="Скачать отчёт по пользователям в XLSX">
               {usersDownloading === 'xlsx' ? 'Скачивание…' : 'Скачать XLSX'}
             </button>
@@ -375,7 +380,7 @@ export default function AdminExport() {
             style={{ minWidth: '140px' }}
             title="Месяц для экспорта"
           />
-          <button type="button" onClick={handleMonthDownload} disabled={loading} className="admin-btn admin-btn-primary">
+          <button type="button" onClick={handleMonthDownload} disabled={loading || !canExportCsv} className="admin-btn admin-btn-primary">
             {loading ? 'Скачивание…' : 'Скачать CSV'}
           </button>
         </div>
@@ -410,7 +415,7 @@ export default function AdminExport() {
               <input type="radio" checked={format === 'csv'} onChange={() => setFormat('csv')} />
               CSV
             </label>
-            {features?.exportXlsx !== false && (
+            {features?.exportXlsx !== false && canExportXlsx && (
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px' }}>
                 <input type="radio" checked={format === 'xlsx'} onChange={() => setFormat('xlsx')} />
                 XLSX
@@ -434,7 +439,7 @@ export default function AdminExport() {
           <button
             type="button"
             onClick={handlePeriodDownload}
-            disabled={loading || !from || !to}
+            disabled={loading || !from || !to || (format === 'xlsx' ? !canExportXlsx : !canExportCsv)}
             className="admin-btn admin-btn-primary"
           >
             {loading ? 'Скачивание…' : `Скачать ${format.toUpperCase()}`}

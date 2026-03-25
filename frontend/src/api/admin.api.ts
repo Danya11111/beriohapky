@@ -1,4 +1,5 @@
 import apiClient from './client';
+import type { AdminPermission } from '../config/admin-permissions';
 
 export type AdminUser = {
   id: number;
@@ -133,6 +134,7 @@ export type AdminConfig = {
     forecast?: boolean;
   };
   role: 'owner' | 'manager' | 'viewer';
+  permissions?: AdminPermission[];
 };
 
 export type AdminForecastPoint = { date: string; value: number; lower: number; upper: number };
@@ -311,7 +313,9 @@ export async function updateAdminPromocode(
   await apiClient.patch(`/api/admin/promocodes/${id}`, payload);
 }
 
-export async function deleteAdminPromocode(id: number): Promise<void> {
-  await apiClient.delete(`/api/admin/promocodes/${id}`);
+export async function deleteAdminPromocode(id: number, reason?: string): Promise<void> {
+  await apiClient.delete(`/api/admin/promocodes/${id}`, {
+    data: reason ? { reason } : undefined,
+  });
 }
 

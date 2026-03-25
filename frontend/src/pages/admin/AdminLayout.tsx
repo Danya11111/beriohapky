@@ -6,6 +6,7 @@ import { useAdminConfig } from '../../hooks/useAdminConfig';
 import { getTelegramInitData } from '../../utils/initData';
 import AdminErrorBoundary from './AdminErrorBoundary';
 import './admin.css';
+import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
@@ -142,15 +143,16 @@ export default function AdminLayout() {
   }
 
   const isDark = typeof WebApp !== 'undefined' && WebApp.colorScheme === 'dark';
+  const permissions = new Set(adminConfig.permissions ?? []);
 
   const navItems = [
-    { to: '/admin/dashboard', label: 'Дашборд', icon: '◧', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.dashboard },
-    { to: '/admin/catalog', label: 'Каталог', icon: '✿', visible: adminConfig?.access?.catalog !== false, enabled: true },
-    { to: '/admin/users', label: 'Пользователи', icon: '◉', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.users },
-    { to: '/admin/export', label: 'Экспорт', icon: '⇩', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.export },
-    { to: '/admin/forecast', label: 'Прогноз', icon: '⌁', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.forecast && adminConfig?.features?.forecast !== false },
-    { to: '/admin/marketing', label: 'Источники', icon: '🔗', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.marketing },
-    { to: '/admin/promocodes', label: 'Промокоды', icon: '🏷', visible: !!adminConfig?.access?.main, enabled: !!adminConfig?.modules?.promocodes },
+    { to: '/admin/dashboard', label: 'Дашборд', icon: '◧', visible: permissions.has(ADMIN_PERMISSIONS.DASHBOARD_VIEW), enabled: !!adminConfig?.modules?.dashboard },
+    { to: '/admin/catalog', label: 'Каталог', icon: '✿', visible: permissions.has(ADMIN_PERMISSIONS.CATALOG_VIEW), enabled: true },
+    { to: '/admin/users', label: 'Пользователи', icon: '◉', visible: permissions.has(ADMIN_PERMISSIONS.USERS_VIEW), enabled: !!adminConfig?.modules?.users },
+    { to: '/admin/export', label: 'Экспорт', icon: '⇩', visible: permissions.has(ADMIN_PERMISSIONS.EXPORT_VIEW), enabled: !!adminConfig?.modules?.export },
+    { to: '/admin/forecast', label: 'Прогноз', icon: '⌁', visible: permissions.has(ADMIN_PERMISSIONS.FORECAST_VIEW), enabled: !!adminConfig?.modules?.forecast && adminConfig?.features?.forecast !== false },
+    { to: '/admin/marketing', label: 'Источники', icon: '🔗', visible: permissions.has(ADMIN_PERMISSIONS.MARKETING_VIEW), enabled: !!adminConfig?.modules?.marketing },
+    { to: '/admin/promocodes', label: 'Промокоды', icon: '🏷', visible: permissions.has(ADMIN_PERMISSIONS.PROMOCODES_VIEW), enabled: !!adminConfig?.modules?.promocodes },
   ].filter((item) => item.visible);
 
   return (

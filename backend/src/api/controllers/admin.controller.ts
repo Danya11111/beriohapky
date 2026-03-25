@@ -31,6 +31,7 @@ import { customerData } from '../../config/customer-data';
 import { buildTelegramStartLink } from '../../utils/telegram-links';
 import { buildAttributionOperationalSummary } from '../../services/attribution-operational-summary.service';
 import { getAttributionPendingCleanupStatus } from '../../services/attribution-maintenance.service';
+import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
 
 const VALID_ORDERS_WHERE = ` AND created_at <= NOW() AND total >= 0 AND status IS NOT NULL`;
 const PAID_ORDERS_WHERE =
@@ -341,6 +342,7 @@ export const adminController = {
         dashboardEnabled: config.admin.dashboardEnabled,
         access,
         role,
+        permissions: req.adminPermissions ?? [],
         trafficLinks: (customerData as any).trafficSources
           ? (customerData as any).trafficSources.sources.map((s: { code: string; label: string; hint?: string }) => ({
               code: s.code,
@@ -747,9 +749,8 @@ export const adminController = {
   /** GET /api/admin/export?month=YYYY-MM */
   async exportCsv(req: Request, res: Response): Promise<void> {
     assertModuleEnabled('export');
-    if ((req as Request & { adminRole?: string }).adminRole === 'viewer') {
-      throw new ForbiddenError('Viewer role cannot export');
-    }
+    req.requireAdminPermission?.(ADMIN_PERMISSIONS.EXPORT_CSV);
+    req.adminAudit = { action: 'admin.export.csv', targetEntityType: 'users' };
     const month = typeof req.query.month === 'string' ? req.query.month.trim() : '';
     const match = /^(\d{4})-(\d{2})$/.exec(month);
     if (!match) {
@@ -809,17 +810,12 @@ export const adminController = {
   /** GET /api/admin/export-period?from=&to=&format=csv|xlsx&type=all|active|no_orders|repeat */
   async exportPeriod(req: Request, res: Response): Promise<void> {
     assertModuleEnabled('export');
-    const role = (req as Request & { adminRole?: 'owner' | 'manager' | 'viewer' }).adminRole;
-    if (role === 'viewer') {
-      throw new ForbiddenError('Viewer role cannot export');
-    }
     const from = typeof req.query.from === 'string' ? req.query.from.trim() : '';
     const to = typeof req.query.to === 'string' ? req.query.to.trim() : '';
     const format = req.query.format === 'xlsx' ? 'xlsx' : 'csv';
-    // CHANGE: XLSX only for owner; manager gets CSV only
-    if (format === 'xlsx' && role !== 'owner') {
-      throw new ValidationError('Export XLSX is available only for owner role');
-    }
+    if (format === 'xlsx') req.requireAdminPermission?.(ADMIN_PERMISSIONS.EXPORT_XLSX);
+    else req.requireAdminPermission?.(ADMIN_PERMISSIONS.EXPORT_CSV);
+    req.adminAudit = { action: `admin.export.period.${format}`, targetEntityType: 'users' };
     const type = (['all', 'active', 'no_orders', 'repeat'] as const).includes(req.query.type as 'all')
       ? (req.query.type as 'all' | 'active' | 'no_orders' | 'repeat')
       : 'all';
@@ -970,14 +966,10 @@ export const adminController = {
   /** GET /api/admin/export/users-report?format=csv|xlsx|json — users with orders placed vs paid, newest first */
   async exportUsersReport(req: Request, res: Response): Promise<void> {
     assertModuleEnabled('export');
-    const role = (req as Request & { adminRole?: 'owner' | 'manager' | 'viewer' }).adminRole;
-    if (role === 'viewer') {
-      throw new ForbiddenError('Viewer role cannot export');
-    }
     const format = (req.query.format === 'xlsx' ? 'xlsx' : req.query.format === 'json' ? 'json' : 'csv') as 'csv' | 'xlsx' | 'json';
-    if (format === 'xlsx' && role !== 'owner') {
-      throw new ValidationError('Export XLSX is available only for owner role');
-    }
+    if (format === 'xlsx') req.requireAdminPermission?.(ADMIN_PERMISSIONS.USERS_EXPORT_XLSX);
+    else req.requireAdminPermission?.(ADMIN_PERMISSIONS.USERS_EXPORT_CSV);
+    req.adminAudit = { action: `admin.export.users_report.${format}`, targetEntityType: 'users' };
 
     const selectReportSql = `WITH paid_orders AS (
          SELECT o.id, o.user_id, o.total

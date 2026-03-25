@@ -24,6 +24,7 @@ import { getMe } from './api/users.api';
 import { useWebVitals } from './hooks/useWebVitals';
 import { waitForInitData, getTelegramInitData } from './utils/initData';
 import { useAdminConfig } from './hooks/useAdminConfig';
+import { ADMIN_PERMISSIONS } from './config/admin-permissions';
 
 import './styles/index.css';
 
@@ -61,26 +62,27 @@ function AdminStartRedirect() {
 
   const hasCatalogAccess = config.access?.catalog === true;
   const hasMainAccess = config.access?.main === true;
+  const permissions = new Set(config.permissions ?? []);
 
-  if (hasMainAccess && config?.modules?.dashboard) {
+  if (permissions.has(ADMIN_PERMISSIONS.DASHBOARD_VIEW) && config?.modules?.dashboard) {
     return <Navigate to="/admin/dashboard" replace />;
   }
-  if (hasCatalogAccess) {
+  if (permissions.has(ADMIN_PERMISSIONS.CATALOG_VIEW) || hasCatalogAccess) {
     return <Navigate to="/admin/catalog" replace />;
   }
-  if (hasMainAccess && config?.modules?.users) {
+  if (permissions.has(ADMIN_PERMISSIONS.USERS_VIEW) && config?.modules?.users) {
     return <Navigate to="/admin/users" replace />;
   }
-  if (hasMainAccess && config?.modules?.export) {
+  if (permissions.has(ADMIN_PERMISSIONS.EXPORT_VIEW) && config?.modules?.export) {
     return <Navigate to="/admin/export" replace />;
   }
-  if (hasMainAccess && config?.modules?.forecast) {
+  if (permissions.has(ADMIN_PERMISSIONS.FORECAST_VIEW) && config?.modules?.forecast) {
     return <Navigate to="/admin/forecast" replace />;
   }
-  if (hasMainAccess && config?.modules?.promocodes) {
+  if (permissions.has(ADMIN_PERMISSIONS.PROMOCODES_VIEW) && config?.modules?.promocodes) {
     return <Navigate to="/admin/promocodes" replace />;
   }
-  if (hasMainAccess) {
+  if (permissions.has(ADMIN_PERMISSIONS.MARKETING_VIEW) || hasMainAccess) {
     return <Navigate to="/admin/marketing" replace />;
   }
 
@@ -498,13 +500,13 @@ function App() {
         <Route path="/rules" element={<PrivacyPolicy />} />
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<AdminStartRedirect />} />
-          <Route path="dashboard" element={<AdminAccessGate requireAccess="main" moduleKey="dashboard"><AdminDashboard /></AdminAccessGate>} />
-          <Route path="catalog" element={<AdminAccessGate requireAccess="catalog"><AdminCatalog /></AdminAccessGate>} />
-          <Route path="users" element={<AdminAccessGate requireAccess="main" moduleKey="users"><AdminUsers /></AdminAccessGate>} />
-          <Route path="marketing" element={<AdminAccessGate requireAccess="main" moduleKey="marketing"><AdminMarketing /></AdminAccessGate>} />
-          <Route path="promocodes" element={<AdminAccessGate requireAccess="main" moduleKey="promocodes"><AdminPromocodes /></AdminAccessGate>} />
-          <Route path="forecast" element={<AdminAccessGate requireAccess="main" moduleKey="forecast"><AdminForecast /></AdminAccessGate>} />
-          <Route path="export" element={<AdminAccessGate requireAccess="main" moduleKey="export"><AdminExport /></AdminAccessGate>} />
+          <Route path="dashboard" element={<AdminAccessGate moduleKey="dashboard" requirePermission={ADMIN_PERMISSIONS.DASHBOARD_VIEW}><AdminDashboard /></AdminAccessGate>} />
+          <Route path="catalog" element={<AdminAccessGate requirePermission={ADMIN_PERMISSIONS.CATALOG_VIEW}><AdminCatalog /></AdminAccessGate>} />
+          <Route path="users" element={<AdminAccessGate moduleKey="users" requirePermission={ADMIN_PERMISSIONS.USERS_VIEW}><AdminUsers /></AdminAccessGate>} />
+          <Route path="marketing" element={<AdminAccessGate moduleKey="marketing" requirePermission={ADMIN_PERMISSIONS.MARKETING_VIEW}><AdminMarketing /></AdminAccessGate>} />
+          <Route path="promocodes" element={<AdminAccessGate moduleKey="promocodes" requirePermission={ADMIN_PERMISSIONS.PROMOCODES_VIEW}><AdminPromocodes /></AdminAccessGate>} />
+          <Route path="forecast" element={<AdminAccessGate moduleKey="forecast" requirePermission={ADMIN_PERMISSIONS.FORECAST_VIEW}><AdminForecast /></AdminAccessGate>} />
+          <Route path="export" element={<AdminAccessGate moduleKey="export" requirePermission={ADMIN_PERMISSIONS.EXPORT_VIEW}><AdminExport /></AdminAccessGate>} />
         </Route>
         <Route path="*" element={<Navigate to="/catalog" replace />} />
       </Routes>

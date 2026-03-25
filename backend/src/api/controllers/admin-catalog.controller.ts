@@ -56,6 +56,7 @@ export const adminCatalogController = {
   },
 
   async createCategory(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.category.create', targetEntityType: 'category' };
     const { name, slug, parent_id, sort_order, is_active, product_ids, product_order_ids } = req.body;
     if (!name) throw new ValidationError('Name is required');
     const categorySlug = await getUniqueCategorySlug(String(name), typeof slug === 'string' ? slug : undefined);
@@ -89,6 +90,7 @@ export const adminCatalogController = {
   },
 
   async updateCategory(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.category.update', targetEntityType: 'category', targetEntityId: req.params.id };
     const id = parseInt(req.params.id, 10);
     const { name, slug, parent_id, sort_order, is_active, product_ids, product_order_ids } = req.body;
     let nextSlug: string | undefined;
@@ -133,6 +135,7 @@ export const adminCatalogController = {
   },
 
   async deleteCategory(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.category.delete', targetEntityType: 'category', targetEntityId: req.params.id, reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined };
     const id = parseInt(req.params.id, 10);
     const result = await db.query('DELETE FROM categories WHERE id = $1 RETURNING id', [id]);
     if (result.rowCount === 0) throw new NotFoundError('Category not found');
@@ -140,6 +143,7 @@ export const adminCatalogController = {
   },
 
   async reorderCategories(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.category.reorder', targetEntityType: 'category' };
     const { items } = req.body as { items?: Array<{ id: number; sort_order: number }> };
     if (!Array.isArray(items) || items.length === 0) {
       throw new ValidationError('items array is required');
@@ -192,6 +196,7 @@ export const adminCatalogController = {
   },
 
   async createProduct(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.product.create', targetEntityType: 'product' };
     const { category_id, name, description, price, old_price, cost_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
     if (!name || price == null) throw new ValidationError('Name and price are required');
     if (!Array.isArray(images) || images.length === 0) throw new ValidationError('At least one image is required');
@@ -223,6 +228,7 @@ export const adminCatalogController = {
   },
 
   async updateProduct(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.product.update', targetEntityType: 'product', targetEntityId: req.params.id };
     const id = parseInt(req.params.id, 10);
     const { category_id, name, description, price, old_price, cost_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
     const hasCostPrice = cost_price !== undefined;
@@ -282,6 +288,7 @@ export const adminCatalogController = {
   },
 
   async deleteProduct(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.product.delete', targetEntityType: 'product', targetEntityId: req.params.id, reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined };
     const id = parseInt(req.params.id, 10);
     const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING id', [id]);
     if (result.rowCount === 0) throw new NotFoundError('Product not found');
@@ -289,6 +296,7 @@ export const adminCatalogController = {
   },
 
   async reorderProducts(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.product.reorder', targetEntityType: 'product' };
     const { items } = req.body as { items?: Array<{ id: number; sort_order: number }> };
     if (!Array.isArray(items) || items.length === 0) {
       throw new ValidationError('items array is required');
@@ -317,6 +325,7 @@ export const adminCatalogController = {
   },
 
   async uploadProductImage(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.product.upload_image', targetEntityType: 'product' };
     const { fileName, contentType, dataBase64 } = req.body ?? {};
     if (!fileName || !contentType || !dataBase64) {
       throw new ValidationError('fileName, contentType and dataBase64 are required');

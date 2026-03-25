@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { useAdminConfig } from '../../hooks/useAdminConfig';
+import type { AdminPermission } from '../../config/admin-permissions';
 
 type ModuleKey = 'dashboard' | 'users' | 'export' | 'forecast';
 type PremiumModuleKey = ModuleKey | 'marketing' | 'promocodes';
@@ -31,10 +32,12 @@ const modulePromo: Record<PremiumModuleKey, string> = {
 export default function AdminAccessGate({
   moduleKey,
   requireAccess,
+  requirePermission,
   children,
 }: {
   moduleKey?: PremiumModuleKey;
   requireAccess?: 'catalog' | 'main';
+  requirePermission?: AdminPermission;
   children: ReactNode;
 }) {
   const { config, loading, error, reload } = useAdminConfig();
@@ -61,6 +64,14 @@ export default function AdminAccessGate({
         <p>
           У вас нет доступа к разделу <strong>{requireAccess === 'catalog' ? 'Каталог' : 'Дашборд и аналитика'}</strong>.
         </p>
+      </div>
+    );
+  }
+  if (requirePermission && !(config.permissions ?? []).includes(requirePermission)) {
+    return (
+      <div className="admin-card admin-module-locked">
+        <h2 className="admin-card-title">Недостаточно прав</h2>
+        <p>У вас нет permission для этого раздела: <strong>{requirePermission}</strong>.</p>
       </div>
     );
   }

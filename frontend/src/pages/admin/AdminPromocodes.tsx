@@ -6,6 +6,9 @@ import {
   type AdminPromocode,
   updateAdminPromocode,
 } from '../../api/admin.api';
+import DangerActionModal from '../../components/DangerActionModal';
+import { useAdminPermissions } from '../../hooks/useAdminPermissions';
+import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
 import './admin.css';
 
 type Draft = {
@@ -47,6 +50,14 @@ export default function AdminPromocodes() {
   const [rows, setRows] = useState<AdminPromocode[]>([]);
   const [editing, setEditing] = useState<AdminPromocode | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dangerRow, setDangerRow] = useState<AdminPromocode | null>(null);
+  const [dangerLoading, setDangerLoading] = useState(false);
+  const [dangerError, setDangerError] = useState<string | null>(null);
+  const { hasPermission } = useAdminPermissions();
+  const canCreate = hasPermission(ADMIN_PERMISSIONS.PROMOCODES_CREATE);
+  const canUpdate = hasPermission(ADMIN_PERMISSIONS.PROMOCODES_UPDATE);
+  const canDelete = hasPermission(ADMIN_PERMISSIONS.PROMOCODES_DELETE);
 
   const load = async () => {
     setLoading(true);
@@ -81,11 +92,11 @@ export default function AdminPromocodes() {
     const discountValue = Number(draft.discountValue);
     const minOrderSum = Number(draft.minOrderSum || 0);
     const usageLimit = draft.usageLimit.trim() ? Number(draft.usageLimit.trim()) : null;
-    if (!code) return alert('Введите код промокода');
-    if (!Number.isFinite(discountValue) || discountValue <= 0) return alert('Скидка должна быть больше 0');
-    if (draft.discountType === 'percent' && discountValue > 100) return alert('Процент не может быть больше 100');
+    if (!code) return setError('Введите код промокода');
+    if (!Number.isFinite(discountValue) || discountValue <= 0) return setError('Скидка должна быть больше 0');
+    if (draft.discountType === 'percent' && discountValue > 100) return setError('Процент не может быть больше 100');
     if (usageLimit != null && (!Number.isFinite(usageLimit) || usageLimit < 1)) {
-      return alert('Лимит использования должен быть >= 1');
+      return setError('Лимит использования должен быть >= 1');
     }
 
     setSaving(true);
@@ -109,6 +120,7 @@ export default function AdminPromocodes() {
       }
       resetForm();
       await load();
+      setNotice('Промокод сохранен.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось сохранить промокод');
     } finally {
@@ -141,18 +153,14 @@ export default function AdminPromocodes() {
   };
 
   const remove = async (row: AdminPromocode) => {
-    if (!confirm(`Удалить промокод ${row.code}?`)) return;
-    try {
-      await deleteAdminPromocode(row.id);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось удалить промокод');
-    }
+    setDangerError(null);
+    setDangerRow(row);
   };
 
   return (
     <div className="admin-page">
       {error && <div className="admin-error">{error}</div>}
+      {notice && <div className="admin-card">{notice}</div>}
 
       <form onSubmit={onSubmit} className="admin-card admin-editor-form" style={{ marginBottom: '16px' }}>
         <h2 className="admin-card-title">{title}</h2>
@@ -251,7 +259,7 @@ export default function AdminPromocodes() {
         </label>
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
+          <button type="submit" className="admin-btn admin-btn-primary" disabled={!canCreate && !editing ? true : !canUpdate && !!editing ? true : saving}>
             {saving ? 'Сохраняем...' : editing ? 'Сохранить' : 'Создать'}
           </button>
           {editing && (
@@ -300,13 +308,13 @@ export default function AdminPromocodes() {
                   <td className="admin-td admin-center">{row.isActive ? 'Активен' : 'Выключен'}</td>
                   <td className="admin-td admin-center">
                     <div className="admin-cell-actions admin-cell-actions-center">
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => startEdit(row)}>
+                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => startEdit(row)}>
                         Ред.
                       </button>
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => toggleActive(row)}>
+                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => toggleActive(row)}>
                         {row.isActive ? 'Выкл' : 'Вкл'}
                       </button>
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => remove(row)} style={{ color: 'red' }}>
+                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => remove(row)} style={{ color: 'red' }}>
                         Удал.
                       </button>
                     </div>
@@ -317,6 +325,34 @@ export default function AdminPromocodes() {
           </tbody>
         </table>
       </div>
+      <DangerActionModal
+        open={dangerRow != null}
+        title="Удаление промокода"
+        description="Промокод будет удален без возможности восстановления."
+        entityLabel={dangerRow?.code ?? ''}
+        confirmationText="DELETE"
+        requireReason
+        loading={dangerLoading}
+        error={dangerError}
+        onClose={() => {
+          if (!dangerLoading) setDangerRow(null);
+        }}
+        onConfirm={async ({ reason }) => {
+          if (!dangerRow) return;
+          setDangerLoading(true);
+          setDangerError(null);
+          try {
+            await deleteAdminPromocode(dangerRow.id, reason);
+            await load();
+            setDangerRow(null);
+            setNotice(reason ? 'Промокод удален. Причина сохранена в аудит-контексте запроса.' : 'Промокод удален.');
+          } catch (e) {
+            setDangerError(e instanceof Error ? e.message : 'Не удалось удалить промокод');
+          } finally {
+            setDangerLoading(false);
+          }
+        }}
+      />
     </div>
   );
 }

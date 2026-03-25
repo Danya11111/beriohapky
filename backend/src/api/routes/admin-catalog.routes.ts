@@ -1,22 +1,24 @@
 import { Router } from 'express';
 import { adminCatalogController } from '../controllers/admin-catalog.controller';
 import { asyncHandler } from '../middlewares/async-handler';
+import { requireAdminPermission } from '../middlewares/require-admin-permission';
+import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
 
 const router = Router();
 
 // Categories
-router.get('/categories', asyncHandler(adminCatalogController.getCategories.bind(adminCatalogController)));
-router.post('/categories', asyncHandler(adminCatalogController.createCategory.bind(adminCatalogController)));
-router.put('/categories/reorder', asyncHandler(adminCatalogController.reorderCategories.bind(adminCatalogController)));
-router.put('/categories/:id', asyncHandler(adminCatalogController.updateCategory.bind(adminCatalogController)));
-router.delete('/categories/:id', asyncHandler(adminCatalogController.deleteCategory.bind(adminCatalogController)));
+router.get('/categories', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_VIEW), asyncHandler(adminCatalogController.getCategories.bind(adminCatalogController)));
+router.post('/categories', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_CREATE), asyncHandler(adminCatalogController.createCategory.bind(adminCatalogController)));
+router.put('/categories/reorder', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_REORDER), asyncHandler(adminCatalogController.reorderCategories.bind(adminCatalogController)));
+router.put('/categories/:id', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_UPDATE), asyncHandler(adminCatalogController.updateCategory.bind(adminCatalogController)));
+router.delete('/categories/:id', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_DELETE), asyncHandler(adminCatalogController.deleteCategory.bind(adminCatalogController)));
 
 // Products
-router.get('/products', asyncHandler(adminCatalogController.getProducts.bind(adminCatalogController)));
-router.post('/products', asyncHandler(adminCatalogController.createProduct.bind(adminCatalogController)));
-router.put('/products/reorder', asyncHandler(adminCatalogController.reorderProducts.bind(adminCatalogController)));
-router.put('/products/:id', asyncHandler(adminCatalogController.updateProduct.bind(adminCatalogController)));
-router.delete('/products/:id', asyncHandler(adminCatalogController.deleteProduct.bind(adminCatalogController)));
-router.post('/products/upload-image', asyncHandler(adminCatalogController.uploadProductImage.bind(adminCatalogController)));
+router.get('/products', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_VIEW), asyncHandler(adminCatalogController.getProducts.bind(adminCatalogController)));
+router.post('/products', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_CREATE), asyncHandler(adminCatalogController.createProduct.bind(adminCatalogController)));
+router.put('/products/reorder', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_REORDER), asyncHandler(adminCatalogController.reorderProducts.bind(adminCatalogController)));
+router.put('/products/:id', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_UPDATE), asyncHandler(adminCatalogController.updateProduct.bind(adminCatalogController)));
+router.delete('/products/:id', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_DELETE), asyncHandler(adminCatalogController.deleteProduct.bind(adminCatalogController)));
+router.post('/products/upload-image', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_UPDATE), asyncHandler(adminCatalogController.uploadProductImage.bind(adminCatalogController)));
 
 export default router;

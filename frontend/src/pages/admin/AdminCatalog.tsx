@@ -3,6 +3,9 @@ import { isAxiosError } from 'axios';
 import apiClient from '../../api/client';
 import { uploadAdminProductImage, ADMIN_CATALOG_TIMEOUT_MS } from '../../api/admin.api';
 import { resolveImageUrl } from '../../utils/image';
+import DangerActionModal from '../../components/DangerActionModal';
+import { useAdminPermissions } from '../../hooks/useAdminPermissions';
+import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
 import './admin.css';
 
 type Category = {
@@ -96,6 +99,15 @@ export default function AdminCatalog() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [categoryProductSearch, setCategoryProductSearch] = useState('');
   const [showOnlyUncategorized, setShowOnlyUncategorized] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dangerState, setDangerState] = useState<{ type: 'category' | 'product'; id: number; label: string } | null>(null);
+  const [dangerLoading, setDangerLoading] = useState(false);
+  const [dangerError, setDangerError] = useState<string | null>(null);
+  const { hasPermission } = useAdminPermissions();
+  const canCreate = hasPermission(ADMIN_PERMISSIONS.CATALOG_CREATE);
+  const canUpdate = hasPermission(ADMIN_PERMISSIONS.CATALOG_UPDATE);
+  const canDelete = hasPermission(ADMIN_PERMISSIONS.CATALOG_DELETE);
+  const canReorder = hasPermission(ADMIN_PERMISSIONS.CATALOG_REORDER);
 
   // Order tab: -1 = Все товары, 0 = Без категории, >0 = category id
   const [orderSelectedCategoryId, setOrderSelectedCategoryId] = useState<number | null>(null);
@@ -165,7 +177,7 @@ export default function AdminCatalog() {
     e.preventDefault();
     if (!editingCategory) return;
     if (!editingCategory.name?.trim()) {
-      alert('Название категории обязательно');
+      setError('Название категории обязательно');
       return;
     }
     try {
@@ -184,18 +196,14 @@ export default function AdminCatalog() {
       fetchCategories();
       fetchProducts();
     } catch (e) {
-      alert(getApiErrorMessage(e, 'Ошибка при сохранении категории'));
+      setError(getApiErrorMessage(e, 'Ошибка при сохранении категории'));
     }
   };
 
   const handleDeleteCategory = async (id: number) => {
-    if (!confirm('Удалить категорию?')) return;
-    try {
-      await apiClient.delete(`/api/admin/catalog/categories/${id}`);
-      fetchCategories();
-    } catch (e) {
-      alert(getApiErrorMessage(e, 'Ошибка при удалении'));
-    }
+    const category = categories.find((c) => c.id === id);
+    setDangerError(null);
+    setDangerState({ type: 'category', id, label: category?.name ?? `ID ${id}` });
   };
 
   const handleSaveCategoryOrder = async () => {
@@ -206,7 +214,7 @@ export default function AdminCatalog() {
       });
       fetchCategories();
     } catch (e) {
-      alert(getApiErrorMessage(e, 'Ошибка при сохранении порядка категорий'));
+      setError(getApiErrorMessage(e, 'Ошибка при сохранении порядка категорий'));
     } finally {
       setOrderSaving(false);
     }
@@ -221,7 +229,7 @@ export default function AdminCatalog() {
       });
       fetchProducts();
     } catch (e) {
-      alert(getApiErrorMessage(e, 'Ошибка при сохранении порядка товаров'));
+      setError(getApiErrorMessage(e, 'Ошибка при сохранении порядка товаров'));
     } finally {
       setOrderSaving(false);
     }
@@ -274,15 +282,15 @@ export default function AdminCatalog() {
     e.preventDefault();
     if (!editingProduct) return;
     if (!editingProduct.name?.trim()) {
-      alert('Название товара обязательно');
+      setError('Название товара обязательно');
       return;
     }
     if (editingProduct.price == null || Number.isNaN(Number(editingProduct.price))) {
-      alert('Цена обязательна');
+      setError('Цена обязательна');
       return;
     }
     if (!editingProduct.images || editingProduct.images.length === 0) {
-      alert('Добавьте хотя бы одно изображение товара');
+      setError('Добавьте хотя бы одно изображение товара');
       return;
     }
     try {
@@ -290,7 +298,7 @@ export default function AdminCatalog() {
         editingProduct.category_id === 'all' ? null : typeof editingProduct.category_id === 'number' ? editingProduct.category_id : null;
       if (editingProduct.category_id === '__new__') {
         if (!newCategoryNameForProduct.trim()) {
-          alert('Введите название новой категории');
+          setError('Введите название новой категории');
           return;
         }
         const categoryRes = await apiClient.post<{ success: true; data: Category }>(
@@ -323,18 +331,14 @@ export default function AdminCatalog() {
       setNewCategoryNameForProduct('');
       fetchProducts();
     } catch (e) {
-      alert(getApiErrorMessage(e, 'Ошибка при сохранении товара'));
+      setError(getApiErrorMessage(e, 'Ошибка при сохранении товара'));
     }
   };
 
   const handleDeleteProduct = async (id: number) => {
-    if (!confirm('Удалить товар?')) return;
-    try {
-      await apiClient.delete(`/api/admin/catalog/products/${id}`);
-      fetchProducts();
-    } catch (e) {
-      alert(getApiErrorMessage(e, 'Ошибка при удалении'));
-    }
+    const product = products.find((p) => p.id === id);
+    setDangerError(null);
+    setDangerState({ type: 'product', id, label: product?.name ?? `ID ${id}` });
   };
 
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -354,7 +358,7 @@ export default function AdminCatalog() {
         uploadedUrls.push(url);
       }
       if (uploadedUrls.length === 0) {
-        alert('Выберите файлы изображений');
+        setError('Выберите файлы изображений');
         return;
       }
       setEditingProduct({
@@ -362,7 +366,7 @@ export default function AdminCatalog() {
         images: [...(editingProduct.images || []), ...uploadedUrls],
       });
     } catch (err) {
-      alert(getApiErrorMessage(err, 'Не удалось загрузить изображение'));
+      setError(getApiErrorMessage(err, 'Не удалось загрузить изображение'));
     } finally {
       setUploadingImage(false);
       e.target.value = '';
@@ -395,6 +399,8 @@ export default function AdminCatalog() {
       </div>
 
       {error && <div className="admin-error">{error}</div>}
+      {notice && <div className="admin-card">{notice}</div>}
+      {!canUpdate && <div className="admin-card">У вас только режим просмотра каталога: действия изменения скрыты или заблокированы.</div>}
 
       {activeTab === 'categories' && (
         <div>
@@ -402,6 +408,7 @@ export default function AdminCatalog() {
             <h2 className="admin-card-title">Категории</h2>
             <button
               className="admin-btn admin-btn-primary"
+              disabled={!canCreate}
               onClick={() => {
                 setEditingCategory({ is_active: true, product_ids: [] });
                 setCategoryProductSearch('');
@@ -557,7 +564,7 @@ export default function AdminCatalog() {
                 Активна
               </label>
               <div style={{ display: 'flex', gap: '10px' }}>
-                <button type="submit" className="admin-btn admin-btn-primary">Сохранить</button>
+                <button type="submit" className="admin-btn admin-btn-primary" disabled={editingCategory?.id ? !canUpdate : !canCreate}>Сохранить</button>
                 <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setEditingCategory(null)}>Отмена</button>
               </div>
             </form>
@@ -600,7 +607,7 @@ export default function AdminCatalog() {
                       >
                         Ред.
                       </button>
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => handleDeleteCategory(c.id)} style={{ color: 'red' }}>Удал.</button>
+                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => handleDeleteCategory(c.id)} style={{ color: 'red' }}>Удал.</button>
                       </div>
                     </td>
                   </tr>
@@ -663,7 +670,7 @@ export default function AdminCatalog() {
               type="button"
               className="admin-btn admin-btn-primary"
               onClick={handleSaveCategoryOrder}
-              disabled={orderSaving || orderCategoryRows.length === 0}
+              disabled={!canReorder || orderSaving || orderCategoryRows.length === 0}
             >
               {orderSaving ? 'Сохранение…' : 'Сохранить порядок категорий'}
             </button>
@@ -756,7 +763,7 @@ export default function AdminCatalog() {
                   type="button"
                   className="admin-btn admin-btn-primary"
                   onClick={handleSaveProductOrder}
-                  disabled={orderSaving || orderProductRows.length === 0}
+                  disabled={!canReorder || orderSaving || orderProductRows.length === 0}
                 >
                   {orderSaving ? 'Сохранение…' : 'Сохранить порядок товаров'}
                 </button>
@@ -775,6 +782,7 @@ export default function AdminCatalog() {
             <h2 className="admin-card-title">Товары</h2>
             <button
               className="admin-btn admin-btn-primary"
+              disabled={!canCreate}
               onClick={() => {
                 setEditingProduct({ is_active: true, in_stock: true, is_hit: false, images: [], composition: [{ ...emptyCompositionRow }], stock_quantity: undefined });
                 setNewCategoryNameForProduct('');
@@ -1026,7 +1034,7 @@ export default function AdminCatalog() {
                 </label>
               </div>
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                <button type="submit" className="admin-btn admin-btn-primary">Сохранить</button>
+                <button type="submit" className="admin-btn admin-btn-primary" disabled={editingProduct?.id ? !canUpdate : !canCreate}>Сохранить</button>
                 <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setEditingProduct(null)}>Отмена</button>
               </div>
             </form>
@@ -1065,8 +1073,8 @@ export default function AdminCatalog() {
                       </td>
                       <td className="admin-td admin-center">
                         <div className="admin-cell-actions admin-cell-actions-center">
-                        <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => setEditingProduct(p)}>Ред.</button>
-                        <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => handleDeleteProduct(p.id)} style={{ color: 'red' }}>Удал.</button>
+                        <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => setEditingProduct(p)}>Ред.</button>
+                        <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => handleDeleteProduct(p.id)} style={{ color: 'red' }}>Удал.</button>
                         </div>
                       </td>
                     </tr>
@@ -1077,6 +1085,39 @@ export default function AdminCatalog() {
           )}
         </div>
       )}
+      <DangerActionModal
+        open={dangerState != null}
+        title="Опасное действие"
+        description="Удаление необратимо и может повлиять на витрину и отчеты."
+        entityLabel={dangerState?.label ?? ''}
+        confirmationText="DELETE"
+        requireReason
+        loading={dangerLoading}
+        error={dangerError}
+        onClose={() => {
+          if (!dangerLoading) setDangerState(null);
+        }}
+        onConfirm={async ({ reason }) => {
+          if (!dangerState) return;
+          setDangerLoading(true);
+          setDangerError(null);
+          try {
+            if (dangerState.type === 'category') {
+              await apiClient.delete(`/api/admin/catalog/categories/${dangerState.id}`, { data: { reason } });
+              fetchCategories();
+            } else {
+              await apiClient.delete(`/api/admin/catalog/products/${dangerState.id}`, { data: { reason } });
+              fetchProducts();
+            }
+            setNotice('Действие успешно выполнено.');
+            setDangerState(null);
+          } catch (e) {
+            setDangerError(getApiErrorMessage(e, 'Ошибка при удалении'));
+          } finally {
+            setDangerLoading(false);
+          }
+        }}
+      />
     </div>
   );
 }
