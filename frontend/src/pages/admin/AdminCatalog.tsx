@@ -47,6 +47,7 @@ export default function AdminCatalog() {
   const [orderCategoryRows, setOrderCategoryRows] = useState<Array<{ id: number; name: string; sort_order: number }>>([]);
   const [orderProductRows, setOrderProductRows] = useState<Array<{ id: number; name: string; sort_order: number; images: string[] }>>([]);
   const [orderSaving, setOrderSaving] = useState(false);
+  const [productsLimitLoaded, setProductsLimitLoaded] = useState(0);
   const ORDER_ALL = -1;
   const deepLinkTab = searchParams.get('tab');
   const deepLinkCategoryId = searchParams.get('categoryId');
@@ -59,9 +60,14 @@ export default function AdminCatalog() {
   }, []);
 
   useEffect(() => {
-    fetchCategories();
-    fetchProducts();
-  }, [activeTab]);
+    void fetchCategories();
+    void fetchProducts(100);
+  }, []);
+  useEffect(() => {
+    if (activeTab === 'order' && productsLimitLoaded < 500) {
+      void fetchProducts(500);
+    }
+  }, [activeTab, productsLimitLoaded]);
   useEffect(() => {
     if (deepLinkTab === 'categories' || deepLinkTab === 'products' || deepLinkTab === 'order') {
       setActiveTab(deepLinkTab);
@@ -128,12 +134,12 @@ export default function AdminCatalog() {
     }
   };
 
-  const fetchProducts = async () => {
+  const fetchProducts = async (limit = 100) => {
     setLoading(true);
     try {
-      const limit = activeTab === 'order' ? 500 : 100;
       const res = await apiClient.get<{ success: true; data: { items: Product[] } }>(`/api/admin/catalog/products?limit=${limit}`);
       setProducts(res.data?.data?.items || []);
+      setProductsLimitLoaded((prev) => Math.max(prev, limit));
     } catch (e) {
       setError('Не удалось загрузить товары');
     } finally {
@@ -163,8 +169,8 @@ export default function AdminCatalog() {
         await apiClient.post('/api/admin/catalog/categories', payload);
       }
       setEditingCategory(null);
-      fetchCategories();
-      fetchProducts();
+      void fetchCategories();
+      void fetchProducts(productsLimitLoaded >= 500 ? 500 : 100);
       setNotice('Категория сохранена. Действие зафиксировано в журнале.');
     } catch (e) {
       setError(getApiErrorMessage(e, 'Ошибка при сохранении категории'));
@@ -196,7 +202,7 @@ export default function AdminCatalog() {
       await apiClient.put('/api/admin/catalog/categories/reorder', {
         items: orderCategoryRows.map((r, i) => ({ id: r.id, sort_order: i })),
       });
-      fetchCategories();
+      void fetchCategories();
     } catch (e) {
       setError(getApiErrorMessage(e, 'Ошибка при сохранении порядка категорий'));
     } finally {
@@ -211,7 +217,7 @@ export default function AdminCatalog() {
       await apiClient.put('/api/admin/catalog/products/reorder', {
         items: orderProductRows.map((r, i) => ({ id: r.id, sort_order: i })),
       });
-      fetchProducts();
+      void fetchProducts(500);
     } catch (e) {
       setError(getApiErrorMessage(e, 'Ошибка при сохранении порядка товаров'));
     } finally {
@@ -320,7 +326,7 @@ export default function AdminCatalog() {
       }
       setEditingProduct(null);
       setNewCategoryNameForProduct('');
-      fetchProducts();
+      void fetchProducts(productsLimitLoaded >= 500 ? 500 : 100);
       setNotice('Товар сохранен. Действие зафиксировано в журнале.');
     } catch (e) {
       setError(getApiErrorMessage(e, 'Ошибка при сохранении товара'));
@@ -586,10 +592,10 @@ export default function AdminCatalog() {
           try {
             if (dangerState.type === 'category') {
               await apiClient.delete(`/api/admin/catalog/categories/${dangerState.id}`, { data: { reason } });
-              fetchCategories();
+              void fetchCategories();
             } else {
               await apiClient.delete(`/api/admin/catalog/products/${dangerState.id}`, { data: { reason } });
-              fetchProducts();
+              void fetchProducts(productsLimitLoaded >= 500 ? 500 : 100);
             }
             setNotice('Действие успешно выполнено.');
             setDangerState(null);

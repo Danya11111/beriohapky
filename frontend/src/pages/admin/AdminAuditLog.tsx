@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { Link } from 'react-router-dom';
 import { getAdminAuditLog, type AdminAuditLogEntry } from '../../api/admin.api';
@@ -33,6 +33,7 @@ export default function AdminAuditLog() {
   const [nextBeforeId, setNextBeforeId] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const initializedRef = useRef(false);
 
   const actionOptions = useMemo(
     () => [
@@ -93,9 +94,18 @@ export default function AdminAuditLog() {
         limit: 50,
         beforeId: nextBeforeId,
       });
-      setEntries((prev) => [...prev, ...data.data]);
+      setEntries((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const appended = data.data.filter((item) => !seen.has(item.id));
+        return [...prev, ...appended];
+      });
       setHasMore(Boolean(data.pagination?.hasMore));
       setNextBeforeId(data.pagination?.nextBeforeId ?? null);
+    } catch (err) {
+      const apiMessage = isAxiosError(err)
+        ? (err.response?.data as { error?: { message?: string } } | undefined)?.error?.message
+        : undefined;
+      setError(apiMessage || 'Не удалось загрузить следующую страницу журнала');
     } finally {
       setLoadingMore(false);
     }
@@ -116,6 +126,8 @@ export default function AdminAuditLog() {
     return null;
   };
   useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
     void runSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -191,7 +203,7 @@ export default function AdminAuditLog() {
               <div key={dateLabel} style={{ display: 'grid', gap: 8 }}>
                 <div className="admin-field-label">Дата: {dateLabel}</div>
                 {dayEntries.map((entry) => (
-                  <div key={entry.id} className="admin-card">
+                  <div key={entry.id} className="admin-card" data-testid={`admin-audit-entry-${entry.id}`}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                       <div style={{ fontWeight: 700 }}>{formatActionLabel(entry.actionType)}</div>
                       <div>{new Date(entry.createdAt).toLocaleTimeString('ru-RU')}</div>
@@ -202,7 +214,7 @@ export default function AdminAuditLog() {
                     {entry.reason && <div>Причина: {entry.reason}</div>}
                     {entry.changeSummary && <div>Изменения: {entry.changeSummary}</div>}
                     {resolveEntityLink(entry) ? (
-                      <Link className="admin-link" to={resolveEntityLink(entry) || '#'}>
+                      <Link className="admin-link" data-testid={`admin-audit-entity-link-${entry.id}`} to={resolveEntityLink(entry) || '#'}>
                         Перейти к сущности
                       </Link>
                     ) : (

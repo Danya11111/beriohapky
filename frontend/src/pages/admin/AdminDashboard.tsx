@@ -387,6 +387,13 @@ export default function AdminDashboard() {
       setOpsLoading(false);
     }
   }, []);
+  const opsState: 'success' | 'warning' | 'error' | 'unavailable' = !opsData
+    ? opsLastError
+      ? 'error'
+      : 'unavailable'
+    : opsData.status === 'ok'
+      ? 'success'
+      : 'warning';
   useEffect(() => {
     void loadOps();
   }, [loadOps]);
@@ -526,12 +533,18 @@ export default function AdminDashboard() {
         </div>
       )}
       {syncNotice && <div className="admin-card" style={{ marginBottom: 12 }}>{syncNotice}</div>}
-      <div className="admin-card" style={{ marginBottom: 12 }}>
+      <div className="admin-card" style={{ marginBottom: 12 }} data-testid="admin-ops-card">
         <div className="admin-section-header">
           <h3 className="admin-card-title">Операционный статус</h3>
-          <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={loadOps} disabled={opsLoading}>
+          <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" data-testid="admin-ops-refresh" onClick={loadOps} disabled={opsLoading}>
             {opsLoading ? 'Обновление...' : 'Обновить'}
           </button>
+        </div>
+        <div className={`admin-ops-state admin-ops-state-${opsState}`} data-testid="admin-ops-state" aria-live="polite">
+          {opsState === 'success' && 'Состояние: стабильно'}
+          {opsState === 'warning' && 'Состояние: требуется внимание'}
+          {opsState === 'error' && 'Состояние: ошибка диагностики'}
+          {opsState === 'unavailable' && 'Состояние: временно недоступно'}
         </div>
         <div className="admin-field-hint" style={{ marginBottom: 8 }}>
           Последнее обновление: {opsLastUpdatedAt ? new Date(opsLastUpdatedAt).toLocaleString('ru-RU') : 'ещё не было'}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAdminUsers, AdminUsersSortBy } from '../../hooks/useAdminUsers';
 import { getAdminUserDetails, type AdminUserDetails } from '../../api/admin.api';
@@ -122,6 +122,7 @@ export default function AdminUsers() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [details, setDetails] = useState<AdminUserDetails | null>(null);
+  const detailsRequestSeq = useRef(0);
   const deepLinkedUserId = searchParams.get('userId');
   useEffect(() => {
     const onResize = () => setCompactView(window.innerWidth <= 900);
@@ -137,6 +138,8 @@ export default function AdminUsers() {
     setSort(key, nextOrder);
   };
   const openDetails = async (id: number) => {
+    if (detailsLoading && details?.id === id) return;
+    const reqId = ++detailsRequestSeq.current;
     setDetailsOpen(true);
     setDetailsLoading(true);
     setSearchParams((prev) => {
@@ -146,11 +149,13 @@ export default function AdminUsers() {
     });
     try {
       const data = await getAdminUserDetails(id);
+      if (reqId !== detailsRequestSeq.current) return;
       setDetails(data);
     } catch {
+      if (reqId !== detailsRequestSeq.current) return;
       setDetails(null);
     } finally {
-      setDetailsLoading(false);
+      if (reqId === detailsRequestSeq.current) setDetailsLoading(false);
     }
   };
   useEffect(() => {
