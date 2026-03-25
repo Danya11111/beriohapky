@@ -16,6 +16,7 @@ import { buildAttributionOperationalSummary } from './services/attribution-opera
 
 async function startServer(): Promise<void> {
   try {
+    const isE2eMode = process.env.E2E_TEST_MODE === 'true';
     // Обработка необработанных исключений
     process.on('uncaughtException', (error) => {
       logger.error('Uncaught Exception:', error);
@@ -233,25 +234,31 @@ async function startServer(): Promise<void> {
     // Запуск Telegram Bot (не блокируем запуск сервера при ошибке бота)
     logger.info('Starting Telegram Bot...');
     try {
-      await startBot();
+      if (isE2eMode) {
+        logger.warn('E2E_TEST_MODE enabled: bot startup and cron jobs are skipped');
+      } else {
+        await startBot();
+      }
       const ordersChatId = config.orders?.groupChatId ?? config.managers?.groupChatId;
-      if (ordersChatId != null && Number.isFinite(Number(ordersChatId))) {
+      if (!isE2eMode && ordersChatId != null && Number.isFinite(Number(ordersChatId))) {
         logger.info('Orders group chat_id (full order/receipt go to client topic only, not General)', {
           ordersGroupChatId: Number(ordersChatId),
         });
         logger.warn('Ensure bot has Manage Topics and Send Messages in the orders supergroup.');
-      } else {
+      } else if (!isE2eMode) {
         logger.warn('Orders group chat_id not set; order notifications to group will be skipped.');
       }
-      startSupportAutoCloseScheduler();
-      startManagerNotificationCleanup();
-      startDailyOrdersSummary();
-      startRevenueAlertCron();
-      startAdminDailyReportCron();
+      if (!isE2eMode) {
+        startSupportAutoCloseScheduler();
+        startManagerNotificationCleanup();
+        startDailyOrdersSummary();
+        startRevenueAlertCron();
+        startAdminDailyReportCron();
+      }
       // Автозакрытие тем заказов отключено: темы не закрываются при деплое и по таймеру.
       
       // Периодическая проверка webhook (каждую минуту для более быстрого восстановления)
-      setInterval(async () => {
+      if (!isE2eMode) setInterval(async () => {
         try {
           const { getBot } = await import('./bot/bot');
           const bot = getBot();

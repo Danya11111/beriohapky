@@ -546,6 +546,13 @@ export default function AdminDashboard() {
           {opsState === 'error' && 'Состояние: ошибка диагностики'}
           {opsState === 'unavailable' && 'Состояние: временно недоступно'}
         </div>
+        {(opsState === 'warning' || opsState === 'error' || opsState === 'unavailable') && (
+          <div className="admin-field-hint" style={{ marginBottom: 8 }}>
+            {opsState === 'warning' && 'Проверьте блок drift и просроченные payload. При росте ошибок откройте Журнал и найдите последние изменения каталога/промокодов.'}
+            {opsState === 'error' && 'Диагностика не ответила. Повторите обновление, затем проверьте /health backend и доступность БД/Redis.'}
+            {opsState === 'unavailable' && 'Статус ещё не загружен. Нажмите "Обновить" и убедитесь, что сеть стабильна.'}
+          </div>
+        )}
         <div className="admin-field-hint" style={{ marginBottom: 8 }}>
           Последнее обновление: {opsLastUpdatedAt ? new Date(opsLastUpdatedAt).toLocaleString('ru-RU') : 'ещё не было'}
         </div>

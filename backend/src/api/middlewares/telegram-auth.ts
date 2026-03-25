@@ -75,8 +75,9 @@ function payloadPathToCode(path: string): string {
 
 export async function telegramAuthMiddleware(req: Request, _res: Response, next: NextFunction) {
   try {
+    const allowE2eTestHeader = process.env.E2E_TEST_MODE === 'true';
     // Test bypass: when NODE_ENV=test, accept x-test-telegram-user header with JSON {id, first_name, username?}
-    if (process.env.NODE_ENV === 'test') {
+    if (process.env.NODE_ENV === 'test' || allowE2eTestHeader) {
       const testUserRaw = req.headers['x-test-telegram-user'];
       if (typeof testUserRaw === 'string') {
         try {

@@ -10,6 +10,8 @@
     "test": "vitest run",
     "test:smoke:admin": "vitest run",
     "test:e2e:admin": "playwright test",
+    "test:e2e:admin:real": "node scripts/run-admin-real-e2e.cjs",
+    "test:visual:admin": "playwright test e2e/admin-visual.spec.ts",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\""
   },

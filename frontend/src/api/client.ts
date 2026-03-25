@@ -16,6 +16,10 @@ apiClient.interceptors.request.use(
     if (initData) {
       const headers = config.headers ? new AxiosHeaders(config.headers) : new AxiosHeaders();
       headers.set('X-Telegram-Init-Data', initData);
+      const e2eUserJson = import.meta.env.VITE_E2E_TEST_USER_JSON as string | undefined;
+      if (e2eUserJson && e2eUserJson.trim()) {
+        headers.set('X-Test-Telegram-User', e2eUserJson.trim());
+      }
       config.headers = headers;
     }
     return config;

@@ -116,6 +116,21 @@ export const adminPromocodesController = {
     assertPromocodesModuleEnabled();
     const id = Number(req.params.id);
     if (!Number.isFinite(id) || id <= 0) throw new ValidationError('Invalid promocode id');
+    const beforeResult = await db.query<{
+      code: string;
+      description: string | null;
+      discount_type: string;
+      discount_value: string;
+      min_order_sum: string;
+      usage_limit: number | null;
+      starts_at: Date | null;
+      ends_at: Date | null;
+      is_active: boolean;
+    }>(
+      `SELECT code, description, discount_type, discount_value::text, min_order_sum::text, usage_limit, starts_at, ends_at, is_active
+       FROM promocodes WHERE id = $1`,
+      [id]
+    );
 
     const body = req.body || {};
     const fields: string[] = [];
@@ -179,6 +194,46 @@ export const adminPromocodesController = {
       values
     );
     if (!result.rowCount) throw new NotFoundError('Promocode not found');
+    const afterResult = await db.query<{
+      code: string;
+      description: string | null;
+      discount_type: string;
+      discount_value: string;
+      min_order_sum: string;
+      usage_limit: number | null;
+      starts_at: Date | null;
+      ends_at: Date | null;
+      is_active: boolean;
+    }>(
+      `SELECT code, description, discount_type, discount_value::text, min_order_sum::text, usage_limit, starts_at, ends_at, is_active
+       FROM promocodes WHERE id = $1`,
+      [id]
+    );
+    const before = beforeResult.rows[0];
+    const after = afterResult.rows[0];
+    if (before && after) {
+      const changes: string[] = [];
+      const keys: Array<keyof typeof before> = [
+        'code',
+        'description',
+        'discount_type',
+        'discount_value',
+        'min_order_sum',
+        'usage_limit',
+        'starts_at',
+        'ends_at',
+        'is_active',
+      ];
+      keys.forEach((key) => {
+        if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+          changes.push(`${String(key)}: ${String(before[key] ?? 'null')} -> ${String(after[key] ?? 'null')}`);
+        }
+      });
+      req.adminAudit = {
+        ...req.adminAudit,
+        changeSummary: changes.length ? changes.join('; ') : undefined,
+      };
+    }
     res.json(buildSuccessResponse({ id }));
   },
 

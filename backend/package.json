@@ -11,6 +11,8 @@
     "build:monolith": "npm run build:frontend && npm run build",
     "start:monolith": "npm run build:monolith && npm start",
     "dev:monolith": "concurrently \"npm --prefix ../frontend run dev\" \"npm run dev\"",
+    "start:e2e": "node scripts/start-e2e-server.js",
+    "seed:e2e": "tsx src/scripts/seed-admin-e2e.ts",
     "lint": "eslint src --ext .ts",
     "format": "prettier --write \"src/**/*.ts\"",
     "migrate": "node scripts/migrate-runner.js",

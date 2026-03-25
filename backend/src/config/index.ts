@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import { customerData } from './customer-data';
 
-dotenv.config();
+dotenv.config({ path: process.env.ENV_FILE || undefined });
 
 function toInt(value: unknown): number | null {
   if (value === null || value === undefined) return null;

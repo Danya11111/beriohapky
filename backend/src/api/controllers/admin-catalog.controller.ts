@@ -8,6 +8,18 @@ import { ValidationError, NotFoundError } from '../../utils/errors';
 
 type CompositionLine = { name: string; quantity: number };
 
+function summarizeChanges(beforeRow: Record<string, unknown>, afterRow: Record<string, unknown>, keys: string[]): string | undefined {
+  const changes: string[] = [];
+  keys.forEach((key) => {
+    const beforeValue = beforeRow[key];
+    const afterValue = afterRow[key];
+    if (JSON.stringify(beforeValue) !== JSON.stringify(afterValue)) {
+      changes.push(`${key}: ${String(beforeValue ?? 'null')} -> ${String(afterValue ?? 'null')}`);
+    }
+  });
+  return changes.length ? changes.join('; ') : undefined;
+}
+
 function toCategorySlug(value: string): string {
   const base = value
     .toLowerCase()
@@ -93,6 +105,10 @@ export const adminCatalogController = {
     req.adminAudit = { action: 'admin.catalog.category.update', targetEntityType: 'category', targetEntityId: req.params.id, targetEntityLabel: typeof req.body?.name === 'string' ? req.body.name : undefined };
     const id = parseInt(req.params.id, 10);
     const { name, slug, parent_id, sort_order, is_active, product_ids, product_order_ids } = req.body;
+    const beforeResult = await db.query<{ name: string; slug: string; parent_id: number | null; sort_order: number; is_active: boolean }>(
+      `SELECT name, slug, parent_id, sort_order, is_active FROM categories WHERE id = $1`,
+      [id]
+    );
     let nextSlug: string | undefined;
     if (typeof slug === 'string' && slug.trim().length > 0) {
       nextSlug = slug.trim();
@@ -129,6 +145,17 @@ export const adminCatalogController = {
           [id, index, orderedIds[index]]
         );
       }
+    }
+
+    const afterResult = await db.query<{ name: string; slug: string; parent_id: number | null; sort_order: number; is_active: boolean }>(
+      `SELECT name, slug, parent_id, sort_order, is_active FROM categories WHERE id = $1`,
+      [id]
+    );
+    if (beforeResult.rows[0] && afterResult.rows[0]) {
+      req.adminAudit = {
+        ...req.adminAudit,
+        changeSummary: summarizeChanges(beforeResult.rows[0], afterResult.rows[0], ['name', 'slug', 'parent_id', 'sort_order', 'is_active']),
+      };
     }
 
     res.json(buildSuccessResponse(result.rows[0]));
@@ -230,6 +257,23 @@ export const adminCatalogController = {
   async updateProduct(req: Request, res: Response): Promise<void> {
     req.adminAudit = { action: 'admin.catalog.product.update', targetEntityType: 'product', targetEntityId: req.params.id, targetEntityLabel: typeof req.body?.name === 'string' ? req.body.name : undefined };
     const id = parseInt(req.params.id, 10);
+    const beforeResult = await db.query<{
+      category_id: number | null;
+      name: string;
+      description: string | null;
+      price: string;
+      old_price: string | null;
+      cost_price: string | null;
+      in_stock: boolean;
+      is_hit: boolean;
+      sort_order: number;
+      is_active: boolean;
+      stock_quantity: number | null;
+    }>(
+      `SELECT category_id, name, description, price::text, old_price::text, cost_price::text, in_stock, is_hit, sort_order, is_active, stock_quantity
+       FROM products WHERE id = $1`,
+      [id]
+    );
     const { category_id, name, description, price, old_price, cost_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
     const hasCostPrice = cost_price !== undefined;
     const costPrice =
@@ -284,6 +328,41 @@ export const adminCatalogController = {
     );
 
     if (result.rowCount === 0) throw new NotFoundError('Product not found');
+    const afterResult = await db.query<{
+      category_id: number | null;
+      name: string;
+      description: string | null;
+      price: string;
+      old_price: string | null;
+      cost_price: string | null;
+      in_stock: boolean;
+      is_hit: boolean;
+      sort_order: number;
+      is_active: boolean;
+      stock_quantity: number | null;
+    }>(
+      `SELECT category_id, name, description, price::text, old_price::text, cost_price::text, in_stock, is_hit, sort_order, is_active, stock_quantity
+       FROM products WHERE id = $1`,
+      [id]
+    );
+    if (beforeResult.rows[0] && afterResult.rows[0]) {
+      req.adminAudit = {
+        ...req.adminAudit,
+        changeSummary: summarizeChanges(beforeResult.rows[0], afterResult.rows[0], [
+          'category_id',
+          'name',
+          'description',
+          'price',
+          'old_price',
+          'cost_price',
+          'in_stock',
+          'is_hit',
+          'sort_order',
+          'is_active',
+          'stock_quantity',
+        ]),
+      };
+    }
     res.json(buildSuccessResponse(result.rows[0]));
   },
 

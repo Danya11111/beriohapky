@@ -19,6 +19,14 @@ function formatEntityLabel(entry: AdminAuditLogEntry): string {
   return `${base}${id}${label}`;
 }
 
+function parseChangeSummary(summary: string | null): string[] {
+  if (!summary) return [];
+  return summary
+    .split(';')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export default function AdminAuditLog() {
   const [filters, setFilters] = useState({
     actionType: '',
@@ -210,9 +218,20 @@ export default function AdminAuditLog() {
                     </div>
                     <div>{formatEntityLabel(entry)}</div>
                     <div>Админ: {entry.actorTelegramId || '—'}</div>
-                    <div>Статус: {entry.status === 'success' ? 'Успешно' : 'Ошибка'} ({entry.statusCode})</div>
+                    <div className={`admin-ops-state ${entry.status === 'success' ? 'admin-ops-state-success' : 'admin-ops-state-error'}`}>
+                      {entry.status === 'success' ? 'Успешно' : 'Ошибка'} ({entry.statusCode})
+                    </div>
                     {entry.reason && <div>Причина: {entry.reason}</div>}
-                    {entry.changeSummary && <div>Изменения: {entry.changeSummary}</div>}
+                    {parseChangeSummary(entry.changeSummary).length > 0 && (
+                      <div>
+                        <div style={{ fontWeight: 600 }}>Изменения:</div>
+                        <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                          {parseChangeSummary(entry.changeSummary).map((line) => (
+                            <li key={`${entry.id}-${line}`}>{line}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {resolveEntityLink(entry) ? (
                       <Link className="admin-link" data-testid={`admin-audit-entity-link-${entry.id}`} to={resolveEntityLink(entry) || '#'}>
                         Перейти к сущности

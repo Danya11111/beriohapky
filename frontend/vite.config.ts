@@ -14,15 +14,15 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: Number(process.env.VITE_PORT || 5173),
     host: '0.0.0.0',
     strictPort: true,
     hmr: {
-      clientPort: 5173,
+      clientPort: Number(process.env.VITE_HMR_CLIENT_PORT || process.env.VITE_PORT || 5173),
     },
     proxy: {
       '/api': {
-        target: 'http://backend:3000',
+        target: process.env.VITE_API_PROXY_TARGET || 'http://backend:3000',
         changeOrigin: true,
         secure: false,
         rewrite: (path) => path, // Не переписываем путь
