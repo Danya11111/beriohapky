@@ -201,6 +201,7 @@ export default function AdminPromocodes() {
             <span className="admin-field-label">Код</span>
             <input
               className="admin-input"
+              data-testid="admin-promocode-code-input"
               value={draft.code}
               onChange={(e) => setDraft((d) => ({ ...d, code: e.target.value.toUpperCase() }))}
               placeholder="WELCOME10"
@@ -357,13 +358,13 @@ export default function AdminPromocodes() {
                   <td className="admin-td admin-center">{row.isActive ? 'Активен' : 'Выключен'}</td>
                   <td className="admin-td admin-center">
                     <div className="admin-cell-actions admin-cell-actions-center">
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => startEdit(row)}>
+                      <button className="admin-btn admin-btn-secondary admin-btn-sm" data-testid={`admin-promocode-edit-${row.id}`} disabled={!canUpdate} onClick={() => startEdit(row)}>
                         Ред.
                       </button>
                       <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate || statusUpdatingId === row.id} onClick={() => toggleActive(row)}>
                         {statusUpdatingId === row.id ? '...' : row.isActive ? 'Выкл' : 'Вкл'}
                       </button>
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => remove(row)} style={{ color: 'red' }}>
+                      <button className="admin-btn admin-btn-secondary admin-btn-sm" data-testid={`admin-promocode-delete-${row.id}`} disabled={!canDelete} onClick={() => remove(row)} style={{ color: 'red' }}>
                         Удал.
                       </button>
                     </div>

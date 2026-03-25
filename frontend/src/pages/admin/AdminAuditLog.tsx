@@ -134,6 +134,7 @@ export default function AdminAuditLog() {
           <span className="admin-field-label">Тип действия</span>
           <select
             className="admin-input"
+            data-testid="admin-audit-filter-action"
             value={filters.actionType}
             onChange={(e) => setFilters((prev) => ({ ...prev, actionType: e.target.value }))}
           >
@@ -148,6 +149,7 @@ export default function AdminAuditLog() {
           <span className="admin-field-label">Сущность</span>
           <input
             className="admin-input"
+            data-testid="admin-audit-filter-entity"
             placeholder="category / product / promocode"
             value={filters.entityType}
             onChange={(e) => setFilters((prev) => ({ ...prev, entityType: e.target.value }))}
@@ -165,6 +167,7 @@ export default function AdminAuditLog() {
           <span className="admin-field-label">Поиск (ID, actor, причина, метка)</span>
           <input
             className="admin-input"
+            data-testid="admin-audit-filter-q"
             placeholder="Например: 123456789 или rose"
             value={filters.q}
             onChange={(e) => setFilters((prev) => ({ ...prev, q: e.target.value }))}
@@ -210,7 +213,7 @@ export default function AdminAuditLog() {
               </div>
             ))}
             {hasMore && (
-              <button type="button" className="admin-btn admin-btn-secondary" disabled={loadingMore} onClick={loadMore}>
+              <button type="button" className="admin-btn admin-btn-secondary" data-testid="admin-audit-load-more" disabled={loadingMore} onClick={loadMore}>
                 {loadingMore ? 'Загрузка...' : 'Загрузить еще'}
               </button>
             )}

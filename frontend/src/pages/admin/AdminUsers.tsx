@@ -170,6 +170,7 @@ export default function AdminUsers() {
           value={from}
           onChange={(e) => setFrom(e.target.value)}
           className="admin-input admin-input-date"
+          data-testid="admin-users-filter-from"
         />
         <input
           type="date"
@@ -177,6 +178,7 @@ export default function AdminUsers() {
           value={to}
           onChange={(e) => setTo(e.target.value)}
           className="admin-input admin-input-date"
+          data-testid="admin-users-filter-to"
         />
         <input
           type="text"
@@ -184,6 +186,7 @@ export default function AdminUsers() {
           value={source}
           onChange={(e) => setSource(e.target.value)}
           className="admin-input admin-input-source"
+          data-testid="admin-users-filter-source"
         />
         <input
           type="text"
@@ -191,6 +194,7 @@ export default function AdminUsers() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="admin-input admin-input-search"
+          data-testid="admin-users-filter-search"
         />
         <button type="button" onClick={resetFilters} className="admin-btn admin-btn-secondary" disabled={!hasFilters} title="Сбросить фильтры">
           Сбросить
@@ -225,7 +229,7 @@ export default function AdminUsers() {
               <div>Заказов: {u.orderCount}</div>
               <div>Сумма: {u.totalSum.toLocaleString('ru-RU')} ₽</div>
               <div>Бонусы: {u.bonusBalance.toLocaleString('ru-RU')}</div>
-              <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => openDetails(u.id)}>Подробнее</button>
+              <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" data-testid={`admin-users-open-${u.id}`} onClick={() => openDetails(u.id)}>Подробнее</button>
             </div>
           ))}
         </div>
@@ -266,7 +270,7 @@ export default function AdminUsers() {
                         <td className="admin-td admin-num">{u.totalSum.toLocaleString('ru-RU')} ₽</td>
                         <td className="admin-td admin-num">{u.bonusBalance.toLocaleString('ru-RU')}</td>
                         <td className="admin-td admin-center">
-                          <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => openDetails(u.id)}>Открыть</button>
+                          <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" data-testid={`admin-users-open-${u.id}`} onClick={() => openDetails(u.id)}>Открыть</button>
                         </td>
                       </tr>
                     ))}

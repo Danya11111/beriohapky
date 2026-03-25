@@ -179,6 +179,7 @@ export type AdminAttributionHealth = {
       errorsCount?: number;
       warningsCount?: number;
     };
+    operatorHints?: string[];
   };
 };
 

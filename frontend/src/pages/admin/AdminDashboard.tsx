@@ -364,6 +364,9 @@ export default function AdminDashboard() {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [opsLoading, setOpsLoading] = useState(false);
   const [opsData, setOpsData] = useState<AdminAttributionHealth | null>(null);
+  const [opsLastUpdatedAt, setOpsLastUpdatedAt] = useState<string | null>(null);
+  const [opsLastSuccessAt, setOpsLastSuccessAt] = useState<string | null>(null);
+  const [opsLastError, setOpsLastError] = useState<string | null>(null);
   const revenueChartRef = useRef<HTMLDivElement>(null);
   const usersChartRef = useRef<HTMLDivElement>(null);
   const avgCheckChartRef = useRef<HTMLDivElement>(null);
@@ -372,8 +375,14 @@ export default function AdminDashboard() {
     try {
       const data = await getAdminAttributionHealth();
       setOpsData(data);
+      const now = new Date().toISOString();
+      setOpsLastUpdatedAt(now);
+      setOpsLastSuccessAt(now);
+      setOpsLastError(null);
     } catch {
       setOpsData(null);
+      setOpsLastUpdatedAt(new Date().toISOString());
+      setOpsLastError('Не удалось получить операционную диагностику');
     } finally {
       setOpsLoading(false);
     }
@@ -524,15 +533,27 @@ export default function AdminDashboard() {
             {opsLoading ? 'Обновление...' : 'Обновить'}
           </button>
         </div>
+        <div className="admin-field-hint" style={{ marginBottom: 8 }}>
+          Последнее обновление: {opsLastUpdatedAt ? new Date(opsLastUpdatedAt).toLocaleString('ru-RU') : 'ещё не было'}
+        </div>
+        <div className="admin-field-hint" style={{ marginBottom: 8 }}>
+          Последний успешный запрос: {opsLastSuccessAt ? new Date(opsLastSuccessAt).toLocaleString('ru-RU') : 'нет данных'}
+        </div>
+        {opsLastError ? <div className="admin-error" style={{ marginBottom: 8 }}>{opsLastError}</div> : null}
         {!opsData ? (
           <div className="admin-field-hint">Данные статуса временно недоступны.</div>
         ) : (
-          <div style={{ display: 'grid', gap: 4 }}>
+          <div style={{ display: 'grid', gap: 6 }}>
             <div>Состояние: {opsData.status === 'ok' ? 'Стабильно' : 'Требует внимания'}</div>
             <div>Активные attribution payload: {opsData.counters.pendingActive}</div>
             <div>Просроченные payload: {opsData.counters.pendingExpiredUnconsumed}</div>
             <div>Пользователи без source: {opsData.counters.usersWithoutPrimarySource}</div>
             <div>Drift errors/warnings: {opsData.diagnostics?.driftSummary?.errorsCount ?? 0} / {opsData.diagnostics?.driftSummary?.warningsCount ?? 0}</div>
+            {Array.isArray(opsData.diagnostics?.operatorHints) && opsData.diagnostics.operatorHints.length > 0 ? (
+              <div style={{ marginTop: 6 }}>
+                <strong>Рекомендации оператору:</strong> {opsData.diagnostics.operatorHints.slice(0, 3).join(' | ')}
+              </div>
+            ) : null}
           </div>
         )}
       </div>
