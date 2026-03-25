@@ -6,6 +6,8 @@ import { logger } from '../../utils/logger';
 import { sendSupportMessageAndPinToUser } from '../support/support-pin';
 import { showMainMenuKeyboard } from './menu';
 import { clearSupportSession, setSupportPending } from '../support/support.service';
+import { isAttributionPayload, normalizeSourceCode, upsertPendingSource } from '../../services/attribution.service';
+import { buildProfileWebAppUrl, buildRulesWebAppUrl, getWebAppBaseUrl } from '../../utils/telegram-links';
 
 const START_MESSAGE_INTERVAL_MS = 4000;
 
@@ -22,7 +24,7 @@ const formatMessage = (lines: string[], placeholders: Record<string, string>) =>
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function syncChatMenuButtonForUser(ctx: Context): Promise<void> {
-  const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
+  const webappUrl = getWebAppBaseUrl(config.telegram.webappUrl || '');
   const chatId = ctx.chat?.id;
   if (!webappUrl || !chatId || !webappUrl.startsWith('https://')) return;
   try {
@@ -49,7 +51,7 @@ async function sendWelcomeWithCatalog(ctx: Context, firstName: string): Promise<
   });
   const isHttps = config.telegram.webappUrl.startsWith('https://');
   const isLocalhost = config.telegram.webappUrl.includes('localhost') || config.telegram.webappUrl.includes('127.0.0.1');
-  const profileUrl = config.telegram.webappUrl.replace(/\/$/, '') + '/profile';
+  const profileUrl = buildProfileWebAppUrl(config.telegram.webappUrl);
   if (isHttps || isLocalhost) {
     const inlineKeyboard = [
       [{ text: '🎁 Получить 500 бонусов', web_app: { url: profileUrl } }],
@@ -100,13 +102,42 @@ export async function handleStart(ctx: Context): Promise<void> {
         .join(' ')
         .trim()
     : '';
+  const normalizedPayload = normalizeSourceCode(startPayload);
+  const shouldPersistPayload = isAttributionPayload(startPayload);
 
   logger.info(`handleStart called for user ${userId} (${firstName})`, {
     hasPayload: Boolean(startPayload),
     payload: startPayload ? startPayload.slice(0, 64) : undefined,
+    normalizedPayload,
+    shouldPersistPayload,
   });
 
   try {
+    if (startPayload) {
+      logger.info('deeplink_payload_received', {
+        status: 'deeplink_payload_received',
+        telegram_id: userId,
+        raw_payload: startPayload.slice(0, 64),
+        normalized_payload: normalizedPayload,
+        will_persist: shouldPersistPayload,
+      });
+    }
+    if (shouldPersistPayload && normalizedPayload) {
+      await upsertPendingSource({
+        telegramId: userId,
+        sourceCode: normalizedPayload,
+        origin: 'deeplink_start',
+      });
+    } else if (startPayload) {
+      logger.info('deeplink_not_persisted', {
+        status: 'deeplink_not_persisted',
+        telegram_id: userId,
+        raw_payload: startPayload.slice(0, 64),
+        normalized_payload: normalizedPayload,
+        reason: normalizedPayload ? 'reserved_payload' : 'empty_after_normalization',
+      });
+    }
+
     await syncChatMenuButtonForUser(ctx);
     let existingUser = await db.query(
       'SELECT id, privacy_policy_accepted_at FROM users WHERE telegram_id = $1',
@@ -115,25 +146,27 @@ export async function handleStart(ctx: Context): Promise<void> {
 
     if (existingUser.rows.length === 0) {
       const name = [user.first_name, user.last_name].filter(Boolean).join(' ').trim() || null;
-      const sourceForNew = startPayload && !startPayload.toLowerCase().startsWith('support')
-        ? startPayload.slice(0, 50).replace(/[^a-z0-9_-]/gi, '_').toLowerCase() || null
-        : null;
+      const sourceForNew = shouldPersistPayload ? normalizedPayload : null;
       await db.query(
-        `INSERT INTO users (telegram_id, telegram_username, name, source, updated_at)
-         VALUES ($1, $2, $3, $4, NOW())
+        `INSERT INTO users (telegram_id, telegram_username, name, source, initial_source, last_source_param, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, NOW())
          ON CONFLICT (telegram_id) DO NOTHING`,
-        [userId, user.username || null, name, sourceForNew]
+        [userId, user.username || null, name, sourceForNew, sourceForNew, sourceForNew]
       );
       existingUser = await db.query(
         'SELECT id, privacy_policy_accepted_at FROM users WHERE telegram_id = $1',
         [userId]
       );
-    } else if (startPayload && !startPayload.toLowerCase().startsWith('support')) {
-      const sourceVal = startPayload.slice(0, 50).replace(/[^a-z0-9_-]/gi, '_').toLowerCase();
+    } else if (shouldPersistPayload && normalizedPayload) {
+      const sourceVal = normalizedPayload;
       if (sourceVal) {
         await db.query(
-          `UPDATE users SET source = $1, updated_at = NOW()
-           WHERE telegram_id = $2 AND (source IS NULL OR source = 'telegram_bot')`,
+          `UPDATE users
+           SET source = CASE WHEN source IS NULL OR source = 'telegram_bot' THEN $1 ELSE source END,
+               initial_source = COALESCE(initial_source, CASE WHEN source IS NULL OR source = 'telegram_bot' THEN $1 ELSE NULL END),
+               last_source_param = $1,
+               updated_at = NOW()
+           WHERE telegram_id = $2`,
           [sourceVal, userId]
         );
       }
@@ -142,7 +175,7 @@ export async function handleStart(ctx: Context): Promise<void> {
     const privacyAccepted = existingUser.rows[0]?.privacy_policy_accepted_at != null;
 
     if (!privacyAccepted) {
-      const rulesUrl = config.telegram.webappUrl.replace(/\/$/, '') + '/rules';
+      const rulesUrl = buildRulesWebAppUrl(config.telegram.webappUrl);
       await ctx.reply(
         'Чтобы пользоваться ботом, нужно согласиться с политикой конфиденциальности.',
         {

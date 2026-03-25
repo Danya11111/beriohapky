@@ -6,6 +6,7 @@
 import { db } from '../../database/connection';
 import { getOpenTicketByTelegramId } from '../support/support.service';
 import { logger } from '../../utils/logger';
+import { buildOrdersWebAppUrl, buildProfileWebAppUrl, getWebAppBaseUrl } from '../../utils/telegram-links';
 
 const NEW_ORDERS_HOURS = 24;
 
@@ -62,9 +63,9 @@ export type ReplyKeyboardButton = { text: string; web_app?: { url: string } };
  * «Мои заказы» и «Профиль» с web_app открывают Mini App напрямую (работало корректно ранее).
  */
 export function buildReplyMenuKeyboard(state: MenuState, webappBaseUrl: string): ReplyKeyboardButton[][] {
-  const base = (webappBaseUrl || '').replace(/\/$/, '');
-  const profileUrl = base ? `${base}/profile` : '';
-  const ordersUrl = base ? `${base}/profile?tab=orders` : '';
+  const base = getWebAppBaseUrl(webappBaseUrl || '');
+  const profileUrl = base ? buildProfileWebAppUrl(base) : '';
+  const ordersUrl = base ? buildOrdersWebAppUrl(base) : '';
   const supportLabel = '💬 Поддержка';
   const bonusButton: ReplyKeyboardButton = { text: '🎁 Мои бонусы' };
   const ordersButton: ReplyKeyboardButton = ordersUrl

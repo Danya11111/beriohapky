@@ -5,6 +5,7 @@ import { handleMenu } from '../commands/menu';
 import { db } from '../../database/connection';
 import { clearSupportSession, setSupportPending } from '../support/support.service';
 import { logger } from '../../utils/logger';
+import { buildOrdersWebAppUrl, buildProfileWebAppUrl, getWebAppBaseUrl } from '../../utils/telegram-links';
 
 const formatMessage = (lines: string[], placeholders: Record<string, string>) =>
   lines
@@ -53,7 +54,7 @@ export async function handleMessage(ctx: Context): Promise<void> {
           [user.id]
         );
         const balance = Math.floor(Number(row.rows[0]?.bonus_balance ?? 0));
-        const profileUrl = (config.telegram.webappUrl || '').replace(/\/$/, '') + '/profile';
+        const profileUrl = buildProfileWebAppUrl(config.telegram.webappUrl || '');
         const replyOpts =
           profileUrl && profileUrl.startsWith('http')
             ? {
@@ -93,8 +94,8 @@ export async function handleMessage(ctx: Context): Promise<void> {
     case '👤 Профиль':
       // Кнопки с web_app не приходят текстом; сюда попадаем только если mini app не настроен
       {
-        const base = (config.telegram.webappUrl || '').replace(/\/$/, '');
-        const url = message.includes('заказ') ? `${base}/profile?tab=orders` : `${base}/profile`;
+        const base = getWebAppBaseUrl(config.telegram.webappUrl || '');
+        const url = message.includes('заказ') ? buildOrdersWebAppUrl(base) : buildProfileWebAppUrl(base);
         if (base && url.startsWith('http')) {
           await ctx.reply('Откройте в мини-приложении:', {
             reply_markup: {

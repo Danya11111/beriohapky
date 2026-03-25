@@ -83,6 +83,28 @@ export const config = {
     },
     /** Simple admin list by telegram id. */
     get roles(): Array<{ id: string; role: 'owner' | 'manager' | 'viewer' }> {
+      const rawRoles = process.env.ADMIN_TELEGRAM_ROLES || '';
+      const parseRole = (value: string): 'owner' | 'manager' | 'viewer' | null => {
+        const v = value.trim().toLowerCase();
+        if (v === 'owner' || v === 'manager' || v === 'viewer') return v;
+        return null;
+      };
+      if (rawRoles.trim().length > 0) {
+        const parsed = rawRoles
+          .split(',')
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .map((part) => {
+            const [idRaw, roleRaw] = part.split(':');
+            const id = String(idRaw || '').trim();
+            const role = parseRole(String(roleRaw || ''));
+            if (!id || !role) return null;
+            return { id, role };
+          })
+          .filter((entry): entry is { id: string; role: 'owner' | 'manager' | 'viewer' } => entry != null);
+        if (parsed.length > 0) return parsed;
+      }
+
       const raw = process.env.ADMIN_TELEGRAM_IDS || '67460775';
       return raw
         .split(',')

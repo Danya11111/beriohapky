@@ -10,6 +10,8 @@ import { asyncHandler } from '../middlewares/async-handler';
 const router = Router();
 
 router.get('/config', asyncHandler(adminController.getConfig.bind(adminController)));
+router.get('/attribution-health', asyncHandler(adminController.getAttributionHealth.bind(adminController)));
+router.get('/diagnostics/source-attribution', asyncHandler(adminController.getAttributionHealth.bind(adminController)));
 router.get('/users', asyncHandler(adminController.getUsers.bind(adminController)));
 router.get('/forecast', asyncHandler(adminController.getForecast.bind(adminController)));
 router.get('/daily-report-preview', asyncHandler(adminController.getDailyReportPreview.bind(adminController)));

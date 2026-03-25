@@ -233,7 +233,12 @@ class OrdersController {
       if (!orderSource && startParam) {
         orderSource = startParam;
         await client.query(
-          'UPDATE users SET source = $1, updated_at = NOW() WHERE id = $2 AND source IS NULL',
+          `UPDATE users
+           SET source = CASE WHEN source IS NULL OR source = 'telegram_bot' THEN $1 ELSE source END,
+               initial_source = COALESCE(initial_source, CASE WHEN source IS NULL OR source = 'telegram_bot' THEN $1 ELSE NULL END),
+               last_source_param = $1,
+               updated_at = NOW()
+           WHERE id = $2`,
           [startParam, userId]
         );
       }

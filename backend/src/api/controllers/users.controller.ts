@@ -16,6 +16,8 @@ import {
   upsertUserFromTelegram,
 } from '../../services/loyalty.service';
 import { decrypt, encrypt, piiSearchHash } from '../../services/crypto.service';
+import { normalizeSourceCode, resolveSourceCandidate } from '../../services/attribution.service';
+import { buildProfileWebAppUrl } from '../../utils/telegram-links';
 
 const formatMessage = (lines: string[], placeholders: Record<string, string>) =>
   lines
@@ -76,7 +78,7 @@ async function sendWelcomeAndSupportToTelegramUser(telegramId: number, firstName
     const isHttps = config.telegram.webappUrl.startsWith('https://');
     const isLocalhost =
       config.telegram.webappUrl.includes('localhost') || config.telegram.webappUrl.includes('127.0.0.1');
-    const profileUrl = config.telegram.webappUrl.replace(/\/$/, '') + '/profile';
+    const profileUrl = buildProfileWebAppUrl(config.telegram.webappUrl);
 
     if (isHttps || isLocalhost) {
       const inlineKeyboard = [
@@ -147,20 +149,213 @@ class UsersController {
     if (!telegramUser) {
       throw new UnauthorizedError('Missing Telegram user');
     }
+    if (!Number.isFinite(Number((telegramUser as { id?: unknown }).id))) {
+      logger.warn('user_init_invalid_telegram_id', {
+        status: 'user_init_invalid_telegram_id',
+        hasUser: true,
+      });
+      throw new UnauthorizedError('Invalid Telegram user id');
+    }
 
     const userRow = await upsertUserFromTelegram(telegramUser);
+    const startParamSigned = normalizeSourceCode((telegramUser as { start_param?: string })?.start_param);
+    const startParamBody = normalizeSourceCode((req.body as { start_param?: string } | undefined)?.start_param);
+    const startParamQuery = normalizeSourceCode(
+      typeof req.query?.start_param === 'string'
+        ? req.query.start_param
+        : typeof req.query?.source === 'string'
+          ? req.query.source
+          : null
+    );
+    const initDataValid = true;
+    let pendingFound = false;
+    let pendingExpiredFound = false;
+    let resolvedSource: string | null = null;
+    let attributionStatus = 'no_source_available';
+    let action = 'none';
+    let scenario = 'no_source';
 
-    // Сохраняем источник трафика при первом открытии Mini App по ссылке ?start=xxx
-    const startParam = (telegramUser as { start_param?: string })?.start_param;
-    if (startParam && !startParam.toLowerCase().startsWith('support')) {
-      const sourceVal = startParam.slice(0, 50).replace(/[^a-z0-9_-]/gi, '_').toLowerCase();
-      if (sourceVal) {
-        await db.query(
-          `UPDATE users SET source = $1, updated_at = NOW()
-           WHERE telegram_id = $2 AND (source IS NULL OR source = 'telegram_bot')`,
-          [sourceVal, telegramUser.id]
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const userSourceResult = await client.query<{
+        source: string | null;
+        initial_source: string | null;
+        last_source_param: string | null;
+      }>(
+        `SELECT source, initial_source, last_source_param
+         FROM users
+         WHERE telegram_id = $1
+         FOR UPDATE`,
+        [telegramUser.id]
+      );
+      const userSourceRow = userSourceResult.rows[0] || { source: null, initial_source: null, last_source_param: null };
+      const hasPrimarySource = !!(userSourceRow.source && userSourceRow.source !== 'telegram_bot');
+
+      let pendingSource: string | null = null;
+      if (!startParamSigned && !startParamBody && !startParamQuery) {
+        const pendingResult = await client.query<{ id: string; source_code: string }>(
+          `SELECT id, source_code
+           FROM telegram_start_payloads
+           WHERE telegram_id = $1
+             AND consumed_at IS NULL
+             AND expires_at > NOW()
+           ORDER BY created_at DESC
+           LIMIT 1
+           FOR UPDATE SKIP LOCKED`,
+          [telegramUser.id]
         );
+        if (pendingResult.rows.length > 0) {
+          pendingFound = true;
+          pendingSource = normalizeSourceCode(pendingResult.rows[0].source_code);
+        } else {
+          const expiredResult = await client.query<{ id: string }>(
+            `SELECT id
+             FROM telegram_start_payloads
+             WHERE telegram_id = $1
+               AND consumed_at IS NULL
+               AND expires_at <= NOW()
+             LIMIT 1`,
+            [telegramUser.id]
+          );
+          pendingExpiredFound = expiredResult.rows.length > 0;
+          if (pendingExpiredFound) {
+            const markedExpired = await client.query<{ cnt: string }>(
+              `WITH marked AS (
+                 UPDATE telegram_start_payloads
+                 SET consumed_at = COALESCE(consumed_at, NOW())
+                 WHERE telegram_id = $1
+                   AND consumed_at IS NULL
+                   AND expires_at <= NOW()
+                 RETURNING 1
+               )
+               SELECT COUNT(*)::text AS cnt FROM marked`,
+              [telegramUser.id]
+            );
+            logger.info('pending_source_expired', {
+              status: 'pending_source_expired',
+              telegram_id: telegramUser.id,
+              marked_expired_count: parseInt(markedExpired.rows[0]?.cnt ?? '0', 10) || 0,
+            });
+          }
+        }
       }
+
+      const resolved = resolveSourceCandidate({
+        signedStartParam: startParamSigned,
+        bodyStartParam: startParamBody,
+        queryStartParam: startParamQuery,
+        pendingSource,
+      });
+      resolvedSource = resolved.source;
+      if (resolvedSource) {
+        if (resolved.origin === 'signed') {
+          scenario = 'direct_start_param';
+          attributionStatus = 'direct_start_param_used';
+        } else if (resolved.origin === 'pending') {
+          scenario = 'pending_fallback';
+          attributionStatus = 'pending_source_fallback_used';
+        } else {
+          scenario = 'request_param_fallback';
+          attributionStatus = 'request_start_param_used';
+        }
+        if (!hasPrimarySource) {
+          await client.query(
+            `UPDATE users
+             SET source = $1,
+                 initial_source = COALESCE(initial_source, $1),
+                 last_source_param = $1,
+                 updated_at = NOW()
+             WHERE telegram_id = $2`,
+            [resolvedSource, telegramUser.id]
+          );
+          action = 'source_applied';
+          logger.info('initial_source_saved', {
+            status: 'initial_source_saved',
+            telegram_id: telegramUser.id,
+            source_code: resolvedSource,
+            scenario,
+          });
+        } else {
+          await client.query(
+            `UPDATE users
+             SET last_source_param = $1,
+                 updated_at = NOW()
+             WHERE telegram_id = $2`,
+            [resolvedSource, telegramUser.id]
+          );
+          action = 'last_source_updated_only';
+          attributionStatus =
+            resolved.origin === 'signed'
+              ? 'repeat_deeplink_ignored'
+              : resolved.origin === 'pending'
+                ? 'pending_last_param_applied'
+                : 'request_last_param_applied';
+          logger.info('source_preserved', {
+            status: 'source_preserved',
+            telegram_id: telegramUser.id,
+            source_existing: userSourceRow.source,
+            source_last_param: resolvedSource,
+            scenario,
+          });
+          if (resolved.origin === 'pending') {
+            logger.info('pending_found_but_source_preserved', {
+              status: 'pending_found_but_source_preserved',
+              telegram_id: telegramUser.id,
+              source_existing: userSourceRow.source,
+              pending_source: pendingSource,
+            });
+          }
+        }
+
+        if (resolved.origin === 'pending' && pendingSource) {
+          await client.query(
+            `UPDATE telegram_start_payloads
+             SET consumed_at = NOW()
+             WHERE telegram_id = $1`,
+            [telegramUser.id]
+          );
+        }
+      } else {
+        scenario = 'no_source';
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    logger.info('user_init_attribution', {
+      telegram_id: telegramUser.id,
+      initDataValid,
+      startParamSigned: startParamSigned || null,
+      startParamBody: startParamBody || null,
+      startParamQuery: startParamQuery || null,
+      pendingFound,
+      pendingExpiredFound,
+      resolvedSource: resolvedSource || null,
+      attribution_status: attributionStatus,
+      action,
+      scenario,
+    });
+    if (startParamSigned && ((startParamBody && startParamBody !== startParamSigned) || (startParamQuery && startParamQuery !== startParamSigned))) {
+      logger.warn('start_param_mismatch_signed_vs_request', {
+        status: 'start_param_mismatch_signed_vs_request',
+        telegram_id: telegramUser.id,
+        startParamSigned,
+        startParamBody: startParamBody || null,
+        startParamQuery: startParamQuery || null,
+      });
+    }
+    if (!resolvedSource) {
+      logger.info('no_source_available', {
+        status: 'no_source_available',
+        telegram_id: telegramUser.id,
+        scenario,
+      });
     }
 
     const loyalty = await getLoyaltyInfoByTelegramId(telegramUser.id);

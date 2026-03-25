@@ -3,11 +3,12 @@ import { config } from '../config';
 import { logger } from '../utils/logger';
 import { setupCommands } from './commands';
 import { setupHandlers } from './handlers';
+import { getWebAppBaseUrl } from '../utils/telegram-links';
 
 let bot: Telegraf | null = null;
 
 async function syncTelegramMiniAppUrl(botInstance: Telegraf): Promise<void> {
-  const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
+  const webappUrl = getWebAppBaseUrl(config.telegram.webappUrl || '');
   if (!webappUrl) return;
   if (!webappUrl.startsWith('https://')) {
     logger.warn('Mini App URL is not HTTPS, skip Telegram menu button sync', { webappUrl });

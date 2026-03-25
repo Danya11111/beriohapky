@@ -28,6 +28,9 @@ import { getRevenueForecast } from '../../services/revenue-forecast.service';
 import { getDailyReportPreview } from '../../services/admin-daily-report.service';
 import { NotFoundError } from '../../utils/errors';
 import { customerData } from '../../config/customer-data';
+import { buildTelegramStartLink } from '../../utils/telegram-links';
+import { buildAttributionOperationalSummary } from '../../services/attribution-operational-summary.service';
+import { getAttributionPendingCleanupStatus } from '../../services/attribution-maintenance.service';
 
 const VALID_ORDERS_WHERE = ` AND created_at <= NOW() AND total >= 0 AND status IS NOT NULL`;
 const PAID_ORDERS_WHERE =
@@ -67,6 +70,136 @@ interface UserReportRow extends UserRow {
 }
 
 export const adminController = {
+  /** GET /api/admin/attribution-health — read-only attribution diagnostics for production support. */
+  async getAttributionHealth(req: Request, res: Response): Promise<void> {
+    assertModuleEnabled('dashboard');
+    if ((req as Request & { adminRole?: 'owner' | 'manager' | 'viewer' }).adminRole === 'viewer') {
+      throw new ForbiddenError('Viewer role cannot access attribution diagnostics');
+    }
+
+    const [tableRows, columnRows, indexRows, pendingStats, sourceStats] = await Promise.all([
+      db.query<{ exists: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM information_schema.tables
+           WHERE table_schema = 'public' AND table_name = 'telegram_start_payloads'
+         ) AS exists`
+      ),
+      db.query<{ column_name: string }>(
+        `SELECT column_name
+         FROM information_schema.columns
+         WHERE table_schema = 'public'
+           AND table_name = 'users'
+           AND column_name IN ('source', 'initial_source', 'last_source_param')`
+      ),
+      db.query<{ indexname: string }>(
+        `SELECT indexname
+         FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND tablename = 'telegram_start_payloads'`
+      ),
+      db.query<{
+        pending_active: string;
+        pending_expired_unconsumed: string;
+        pending_consumed: string;
+        pending_fresh: string;
+        pending_expired: string;
+        pending_consumed_24h: string;
+      }>(
+        `SELECT
+           COUNT(*) FILTER (WHERE consumed_at IS NULL AND expires_at > NOW())::text AS pending_active,
+           COUNT(*) FILTER (WHERE consumed_at IS NULL AND expires_at <= NOW())::text AS pending_expired_unconsumed,
+           COUNT(*) FILTER (WHERE consumed_at IS NOT NULL)::text AS pending_consumed,
+           COUNT(*) FILTER (WHERE consumed_at IS NULL AND expires_at > NOW())::text AS pending_fresh,
+           COUNT(*) FILTER (WHERE consumed_at IS NULL AND expires_at <= NOW())::text AS pending_expired,
+           COUNT(*) FILTER (WHERE consumed_at IS NOT NULL AND consumed_at > NOW() - INTERVAL '24 hours')::text AS pending_consumed_24h
+         FROM telegram_start_payloads`
+      ),
+      db.query<{
+        users_with_primary_source: string;
+        users_without_primary_source: string;
+        users_with_last_source_param: string;
+      }>(
+        `SELECT
+           COUNT(*) FILTER (WHERE source IS NOT NULL AND source <> 'telegram_bot')::text AS users_with_primary_source,
+           COUNT(*) FILTER (WHERE source IS NULL OR source = 'telegram_bot')::text AS users_without_primary_source,
+           COUNT(*) FILTER (WHERE last_source_param IS NOT NULL)::text AS users_with_last_source_param
+         FROM users`
+      ),
+    ]);
+    const attributionSummary = buildAttributionOperationalSummary({
+      apiUrl: config.apiUrl,
+      webappUrl: config.telegram.webappUrl,
+      botUsername: (customerData as any)?.trafficSources?.botUsername ?? '',
+      nodeEnv: config.nodeEnv,
+      corsOrigins: config.cors.origin,
+    });
+    const cleanupStatus = getAttributionPendingCleanupStatus();
+    const pendingIndexes = indexRows.rows.map((r) => r.indexname).sort();
+    const hasAllCriticalIndexes = [
+      'uq_telegram_start_payloads_telegram_id',
+      'idx_telegram_start_payloads_expires_at',
+      'idx_telegram_start_payloads_lookup_active',
+    ].every((name) => pendingIndexes.includes(name));
+
+    res.json(
+      buildSuccessResponse({
+        status: attributionSummary.driftSummary.errorsCount > 0 ? 'degraded' : 'ok',
+        checks: {
+          pendingTableExists: tableRows.rows[0]?.exists === true,
+          usersAttributionColumns: columnRows.rows.map((r) => r.column_name).sort(),
+          pendingIndexes,
+          hasAllCriticalIndexes,
+        },
+        counters: {
+          pendingActive: parseInt(pendingStats.rows[0]?.pending_active ?? '0', 10) || 0,
+          pendingExpiredUnconsumed: parseInt(pendingStats.rows[0]?.pending_expired_unconsumed ?? '0', 10) || 0,
+          pendingConsumed: parseInt(pendingStats.rows[0]?.pending_consumed ?? '0', 10) || 0,
+          pendingFreshCount: parseInt(pendingStats.rows[0]?.pending_fresh ?? '0', 10) || 0,
+          pendingExpiredCount: parseInt(pendingStats.rows[0]?.pending_expired ?? '0', 10) || 0,
+          pendingConsumedLast24h: parseInt(pendingStats.rows[0]?.pending_consumed_24h ?? '0', 10) || 0,
+          usersWithPrimarySource: parseInt(sourceStats.rows[0]?.users_with_primary_source ?? '0', 10) || 0,
+          usersWithoutPrimarySource: parseInt(sourceStats.rows[0]?.users_without_primary_source ?? '0', 10) || 0,
+          usersWithLastSourceParam: parseInt(sourceStats.rows[0]?.users_with_last_source_param ?? '0', 10) || 0,
+        },
+        diagnostics: {
+          endpoint: '/api/admin/diagnostics/source-attribution',
+          driftSummary: attributionSummary.driftSummary,
+          driftDetected: attributionSummary.driftSummary.errorsCount + attributionSummary.driftSummary.warningsCount > 0,
+          envSanityFlags: attributionSummary.sanityFlags,
+          manualActionRequired: attributionSummary.driftSummary.manualActionRequired,
+          externalEntryPointsManualCheckRequired: true,
+          botfatherMenuCheckRequired: true,
+          deployConfigReviewRequired: true,
+          expectedCriticalIndexes: [
+            'uq_telegram_start_payloads_telegram_id',
+            'idx_telegram_start_payloads_expires_at',
+            'idx_telegram_start_payloads_lookup_active',
+          ],
+          cleanupStatus,
+          operatorHints: [
+            'If source is missing, first compare startup summary drift with this endpoint driftSummary.',
+            'If driftSummary is clean, verify BotFather menu URL and Telegram client reopen/cache behavior manually.',
+            'Use user_init_attribution and deeplink_payload_received logs to distinguish no_source_available vs source_preserved.',
+          ],
+          anomalyHints: {
+            pendingExpiredHigh: (parseInt(pendingStats.rows[0]?.pending_expired ?? '0', 10) || 0) > 100,
+            cleanupFailingRecently: Boolean(cleanupStatus.lastCleanupFailedAt),
+            driftErrorsPresent: attributionSummary.driftSummary.errorsCount > 0,
+          },
+          sourceClickDedupe: {
+            implemented: false,
+            reason: 'not_configured_in_project',
+          },
+          notes: [
+            'No secrets or raw env values are returned.',
+            'BotFather menu URL cannot be auto-verified from backend; check startup checklist logs.',
+            'Endpoint is read-only and reflects backend-visible state only.',
+          ],
+        },
+      })
+    );
+  },
+
   /** GET /api/admin/users?from=&to=&source=&page=&limit=&sortBy=&sortOrder=&search= */
   async getUsers(req: Request, res: Response): Promise<void> {
     assertModuleEnabled('users');
@@ -213,7 +346,7 @@ export const adminController = {
               code: s.code,
               label: s.label,
               hint: s.hint || '',
-              url: `https://t.me/${(customerData as any).trafficSources.botUsername}?start=${encodeURIComponent(s.code)}`,
+              url: buildTelegramStartLink((customerData as any).trafficSources.botUsername, s.code),
             }))
           : [],
       })

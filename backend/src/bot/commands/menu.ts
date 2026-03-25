@@ -3,9 +3,10 @@ import { config } from '../../config';
 import { db } from '../../database/connection';
 import { logger } from '../../utils/logger';
 import { getMenuState, buildReplyMenuKeyboard } from '../menu/menu.builder';
+import { buildRulesWebAppUrl, getWebAppBaseUrl } from '../../utils/telegram-links';
 
 async function syncChatMenuButtonForUser(ctx: Context): Promise<void> {
-  const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
+  const webappUrl = getWebAppBaseUrl(config.telegram.webappUrl || '');
   const chatId = ctx.chat?.id;
   if (!webappUrl || !chatId || !webappUrl.startsWith('https://')) return;
   try {
@@ -24,7 +25,7 @@ async function syncChatMenuButtonForUser(ctx: Context): Promise<void> {
 
 /** Показать Reply-клавиатуру главного меню (Мои бонусы, Мои заказы, Поддержка, Профиль). */
 export async function showMainMenuKeyboard(ctx: Context, userId: number): Promise<void> {
-  const webappUrl = (config.telegram.webappUrl || '').replace(/\/$/, '');
+  const webappUrl = getWebAppBaseUrl(config.telegram.webappUrl || '');
   const state = await getMenuState(userId);
   const keyboard = buildReplyMenuKeyboard(state, webappUrl);
   await ctx.reply('Главное меню', {
@@ -58,7 +59,7 @@ export async function handleMenu(ctx: Context): Promise<void> {
     }
 
     if (!privacyAccepted) {
-      const rulesUrl = (config.telegram.webappUrl || '').replace(/\/$/, '') + '/rules';
+      const rulesUrl = buildRulesWebAppUrl(config.telegram.webappUrl);
       await ctx.reply(
         'Чтобы пользоваться ботом, нужно согласиться с политикой конфиденциальности.',
         {

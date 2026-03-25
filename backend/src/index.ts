@@ -10,6 +10,9 @@ import { startManagerNotificationCleanup } from './bot/notifications/manager-not
 import { startDailyOrdersSummary } from './bot/notifications/daily-orders-summary';
 import { startRevenueAlertCron } from './bot/notifications/revenue-alert';
 import { startAdminDailyReportCron } from './bot/notifications/admin-daily-report';
+import { customerData } from './config/customer-data';
+import { cleanupAttributionPending } from './services/attribution-maintenance.service';
+import { buildAttributionOperationalSummary } from './services/attribution-operational-summary.service';
 
 async function startServer(): Promise<void> {
   try {
@@ -96,6 +99,84 @@ async function startServer(): Promise<void> {
     } catch (schemaErr) {
       logger.warn('Failed to ensure promocodes schema guard', { schemaErr });
     }
+
+    // Attribution schema guard: keeps source attribution resilient even when migrations are disabled.
+    try {
+      await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS initial_source VARCHAR(50) DEFAULT NULL`);
+      await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_source_param VARCHAR(50) DEFAULT NULL`);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS telegram_start_payloads (
+          id BIGSERIAL PRIMARY KEY,
+          telegram_id BIGINT NOT NULL,
+          source_code VARCHAR(50) NOT NULL,
+          origin VARCHAR(32) NOT NULL DEFAULT 'deeplink_start',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          expires_at TIMESTAMPTZ NOT NULL,
+          consumed_at TIMESTAMPTZ NULL
+        )
+      `);
+      await db.query(
+        `CREATE UNIQUE INDEX IF NOT EXISTS uq_telegram_start_payloads_telegram_id
+         ON telegram_start_payloads (telegram_id)`
+      );
+      await db.query(
+        `CREATE INDEX IF NOT EXISTS idx_telegram_start_payloads_expires_at
+         ON telegram_start_payloads (expires_at)`
+      );
+      await db.query(
+        `CREATE INDEX IF NOT EXISTS idx_telegram_start_payloads_lookup_active
+         ON telegram_start_payloads (telegram_id, created_at DESC)
+         WHERE consumed_at IS NULL`
+      );
+    } catch (schemaErr) {
+      logger.warn('Failed to ensure attribution schema guard', { schemaErr });
+    }
+    logger.info('Attribution runtime config', {
+      webappUrl: config.telegram.webappUrl,
+      apiUrl: config.apiUrl,
+      botUsername: (customerData as any)?.trafficSources?.botUsername ?? null,
+      botUsernameSource: process.env.BOT_USERNAME ? 'env' : 'customer_data_default',
+    });
+    const attributionSummary = buildAttributionOperationalSummary({
+      apiUrl: config.apiUrl,
+      webappUrl: config.telegram.webappUrl,
+      botUsername: (customerData as any)?.trafficSources?.botUsername ?? '',
+      nodeEnv: config.nodeEnv,
+      corsOrigins: config.cors.origin,
+    });
+    attributionSummary.driftSummary.errors.forEach((error) => {
+      logger.error('attribution_config_drift_detected', {
+        status: 'attribution_config_drift_detected',
+        severity: 'error',
+        issue: error,
+      });
+    });
+    attributionSummary.driftSummary.warnings.forEach((warning) => {
+      logger.warn('attribution_config_drift_detected', {
+        status: 'attribution_config_drift_detected',
+        severity: 'warning',
+        issue: warning,
+      });
+    });
+    logger.info('source_attribution_startup_summary', {
+      status: 'source_attribution_startup_summary',
+      ...attributionSummary,
+      externalEntryPointsManualCheckRequired: true,
+      checksRequired: [
+        'verify_botfather_menu_button_url_matches_WEBAPP_URL',
+        'verify_setChatMenuButton_sync_success_in_logs',
+        'verify_admin_diagnostics_source_attribution_endpoint_returns_pending_table_exists_true',
+      ],
+      operatorHint: 'Startup checks do not validate BotFather state. Manual verification is required after each deploy.',
+    });
+    logger.warn('source_attribution_manual_verification_required', {
+      status: 'source_attribution_manual_verification_required',
+      reason: 'botfather_and_telegram_client_state_are_external',
+    });
+    await cleanupAttributionPending();
+    setInterval(() => {
+      void cleanupAttributionPending();
+    }, 6 * 60 * 60 * 1000);
 
     // Запуск API сервера
     const app = createApp();
