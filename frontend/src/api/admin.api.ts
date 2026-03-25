@@ -29,6 +29,28 @@ export type AdminUsersResponse = {
   data: AdminUser[];
   pagination?: { page: number; limit: number; total: number; totalPages: number };
 };
+export type AdminUserDetails = {
+  id: number;
+  telegramId: string;
+  telegramUsername: string | null;
+  name: string | null;
+  phone: string | null;
+  source: string | null;
+  bonusBalance: number;
+  createdAt: string;
+  orderCount: number;
+  totalSum: number;
+  paidOrderCount: number;
+  paidTotalSum: number;
+  lastOrderAt: string | null;
+  recentOrders: Array<{
+    id: number;
+    status: string | null;
+    paymentStatus: string | null;
+    total: number;
+    createdAt: string;
+  }>;
+};
 
 export type AdminMetrics = {
   newUsersToday: number;
@@ -133,7 +155,6 @@ export type AdminConfig = {
     exportXlsx: boolean;
     forecast?: boolean;
   };
-  role?: string;
   permissions?: AdminPermission[];
 };
 
@@ -145,10 +166,25 @@ export type AdminForecastData = {
   summary?: { tomorrow: number; week: number; month: number };
   tips?: string[];
 };
+export type AdminAttributionHealth = {
+  status: 'ok' | 'degraded';
+  counters: {
+    pendingActive: number;
+    pendingExpiredUnconsumed: number;
+    usersWithPrimarySource: number;
+    usersWithoutPrimarySource: number;
+  };
+  diagnostics?: {
+    driftSummary?: {
+      errorsCount?: number;
+      warningsCount?: number;
+    };
+  };
+};
 
 export async function getAdminConfig(): Promise<AdminConfig> {
   const res = await apiClient.get<{ success: true; data: AdminConfig }>('/api/admin/config');
-  return (res.data?.data ?? { features: {}, role: 'owner', dashboardEnabled: true }) as AdminConfig;
+  return (res.data?.data ?? { features: {}, dashboardEnabled: true }) as AdminConfig;
 }
 
 /** Таймаут для загрузки изображений и операций с каталогом (90 сек). */
@@ -186,6 +222,11 @@ export async function getAdminUsers(params: AdminUsersParams): Promise<AdminUser
   };
 }
 
+export async function getAdminUserDetails(id: number): Promise<AdminUserDetails> {
+  const res = await apiClient.get<{ success: true; data: AdminUserDetails }>(`/api/admin/users/${id}`);
+  return res.data?.data as AdminUserDetails;
+}
+
 export async function getAdminAnalytics(params: { from?: string; to?: string; period?: 'all' }): Promise<AdminAnalyticsData> {
   const q = new URLSearchParams();
   if (params.period === 'all') {
@@ -205,6 +246,11 @@ export async function getAdminForecast(horizon: 1 | 7 | 14 | 30): Promise<AdminF
     `/api/admin/forecast?horizon=${horizon}`
   );
   return (res.data?.data ?? { historical: [], forecast: [], mape14d: null }) as AdminForecastData;
+}
+
+export async function getAdminAttributionHealth(): Promise<AdminAttributionHealth> {
+  const res = await apiClient.get<{ success: true; data: AdminAttributionHealth }>('/api/admin/attribution-health');
+  return res.data?.data as AdminAttributionHealth;
 }
 
 export async function downloadAdminExport(month: string): Promise<Blob> {
@@ -297,6 +343,15 @@ export type AdminAuditLogFilters = {
   to?: string;
   q?: string;
   limit?: number;
+  beforeId?: string;
+};
+export type AdminAuditLogResponse = {
+  data: AdminAuditLogEntry[];
+  pagination?: {
+    limit: number;
+    hasMore: boolean;
+    nextBeforeId: string | null;
+  };
 };
 
 export async function getAdminExportUsersReportJson(): Promise<UserReportRow[]> {
@@ -350,7 +405,7 @@ export async function runAdminFloriaSync(reason?: string): Promise<void> {
   await apiClient.post('/api/admin/floria/sync', reason ? { reason } : {});
 }
 
-export async function getAdminAuditLog(filters: AdminAuditLogFilters = {}): Promise<AdminAuditLogEntry[]> {
+export async function getAdminAuditLog(filters: AdminAuditLogFilters = {}): Promise<AdminAuditLogResponse> {
   const q = new URLSearchParams();
   if (filters.actionType) q.set('actionType', filters.actionType);
   if (filters.entityType) q.set('entityType', filters.entityType);
@@ -358,7 +413,11 @@ export async function getAdminAuditLog(filters: AdminAuditLogFilters = {}): Prom
   if (filters.to) q.set('to', filters.to);
   if (filters.q) q.set('q', filters.q);
   if (filters.limit != null) q.set('limit', String(filters.limit));
-  const res = await apiClient.get<{ success: true; data: AdminAuditLogEntry[] }>(`/api/admin/audit-log?${q.toString()}`);
-  return res.data?.data ?? [];
+  if (filters.beforeId) q.set('beforeId', filters.beforeId);
+  const res = await apiClient.get<{ success: true; data: { items: AdminAuditLogEntry[]; pageInfo?: AdminAuditLogResponse['pagination'] } }>(`/api/admin/audit-log?${q.toString()}`);
+  return {
+    data: res.data?.data?.items ?? [],
+    pagination: res.data?.data?.pageInfo,
+  };
 }
 

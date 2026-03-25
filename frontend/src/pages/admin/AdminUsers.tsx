@@ -1,10 +1,8 @@
-import { useState, useRef, useEffect } from 'react';
-import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
+import { useState, useEffect } from 'react';
 import { useAdminUsers, AdminUsersSortBy } from '../../hooks/useAdminUsers';
-import type { AdminUser } from '../../api/admin.api';
+import { getAdminUserDetails, type AdminUserDetails } from '../../api/admin.api';
+import './admin.css';
 
-const VIRTUAL_THRESHOLD = 500;
-const ROW_HEIGHT = 44;
 
 function maskPhone(phone: string | null): string {
   if (!phone || !phone.trim()) return '—';
@@ -13,36 +11,65 @@ function maskPhone(phone: string | null): string {
   return `***${digits.slice(-4)}`;
 }
 
-function UserTableRow({ u, mask, style }: { u: AdminUser; mask: boolean; style?: React.CSSProperties }) {
-  const [hover, setHover] = useState(false);
-  const phoneDisplay = !u.phone ? '—' : (mask && !hover ? maskPhone(u.phone) : u.phone);
 
+function UserDetailsPanel({
+  open,
+  user,
+  loading,
+  onClose,
+}: {
+  open: boolean;
+  user: AdminUserDetails | null;
+  loading: boolean;
+  onClose: () => void;
+}) {
+  if (!open) return null;
   return (
-    <tr
-      style={style}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      className="admin-table-row"
-    >
-      <td className="admin-td">{u.name ?? '—'}</td>
-      <td className="admin-td admin-phone" title={mask ? 'Наведите для показа' : undefined}>
-        {phoneDisplay}
-      </td>
-      <td className="admin-td">
-        {u.telegramUsername ? (
-          <a href={`https://t.me/${u.telegramUsername}`} target="_blank" rel="noopener noreferrer" className="admin-link">
-            @{u.telegramUsername}
-          </a>
-        ) : (
-          '—'
+    <>
+      <button type="button" className="admin-user-drawer-backdrop" onClick={onClose} aria-label="Закрыть детали пользователя" />
+      <aside className="admin-user-drawer">
+        <div className="admin-section-header">
+          <h3 className="admin-card-title">Детали пользователя</h3>
+          <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={onClose}>Закрыть</button>
+        </div>
+        {loading && <div className="admin-field-hint">Загрузка...</div>}
+        {!loading && !user && <div className="admin-field-hint">Не удалось загрузить детали пользователя.</div>}
+        {!loading && user && (
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div className="admin-card">
+              <div><strong>{user.name || 'Без имени'}</strong></div>
+              <div>Телефон: {user.phone || '—'}</div>
+              <div>Telegram ID: {user.telegramId}</div>
+              <div>Username: {user.telegramUsername ? `@${user.telegramUsername}` : '—'}</div>
+              <div>Источник: {user.source || '—'}</div>
+              <div>Регистрация: {new Date(user.createdAt).toLocaleString('ru-RU')}</div>
+            </div>
+            <div className="admin-card">
+              <div>Заказов: {user.orderCount}</div>
+              <div>Оплаченных: {user.paidOrderCount}</div>
+              <div>Сумма: {user.totalSum.toLocaleString('ru-RU')} ₽</div>
+              <div>Оплачено: {user.paidTotalSum.toLocaleString('ru-RU')} ₽</div>
+              <div>Бонусы: {user.bonusBalance.toLocaleString('ru-RU')}</div>
+              <div>Последний заказ: {user.lastOrderAt ? new Date(user.lastOrderAt).toLocaleString('ru-RU') : '—'}</div>
+            </div>
+            <div className="admin-card">
+              <div style={{ fontWeight: 700, marginBottom: 6 }}>Последние заказы</div>
+              {user.recentOrders.length === 0 ? (
+                <div className="admin-field-hint">Заказов пока нет.</div>
+              ) : (
+                user.recentOrders.map((order) => (
+                  <div key={order.id} className="admin-user-order-item">
+                    <span>#{order.id}</span>
+                    <span>{order.total.toLocaleString('ru-RU')} ₽</span>
+                    <span>{order.status || '—'}/{order.paymentStatus || '—'}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         )}
-      </td>
-      <td className="admin-td admin-mono">{u.telegramId}</td>
-      <td className="admin-td">{u.createdAt.slice(0, 10)}</td>
-      <td className="admin-td admin-num">{u.orderCount}</td>
-      <td className="admin-td admin-num">{u.totalSum.toLocaleString('ru-RU')} ₽</td>
-      <td className="admin-td admin-num">{u.bonusBalance.toLocaleString('ru-RU')}</td>
-    </tr>
+      </aside>
+    </>
   );
 }
 
@@ -87,6 +114,9 @@ export default function AdminUsers() {
     resetFilters,
   } = useAdminUsers();
   const [compactView, setCompactView] = useState<boolean>(() => window.innerWidth <= 900);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [details, setDetails] = useState<AdminUserDetails | null>(null);
   useEffect(() => {
     const onResize = () => setCompactView(window.innerWidth <= 900);
     window.addEventListener('resize', onResize);
@@ -95,17 +125,22 @@ export default function AdminUsers() {
 
   const hasFilters = Boolean(from || to || source || search);
   const empty = !loading && users.length === 0;
-  const parentRef = useRef<HTMLDivElement>(null);
-  const virtualizer = useVirtualizer({
-    count: users.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 5,
-  });
 
   const handleSort = (key: AdminUsersSortBy) => {
     const nextOrder = sortBy === key && sortOrder === 'desc' ? 'asc' : 'desc';
     setSort(key, nextOrder);
+  };
+  const openDetails = async (id: number) => {
+    setDetailsOpen(true);
+    setDetailsLoading(true);
+    try {
+      const data = await getAdminUserDetails(id);
+      setDetails(data);
+    } catch {
+      setDetails(null);
+    } finally {
+      setDetailsLoading(false);
+    }
   };
 
   return (
@@ -172,16 +207,13 @@ export default function AdminUsers() {
               <div>Заказов: {u.orderCount}</div>
               <div>Сумма: {u.totalSum.toLocaleString('ru-RU')} ₽</div>
               <div>Бонусы: {u.bonusBalance.toLocaleString('ru-RU')}</div>
+              <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => openDetails(u.id)}>Подробнее</button>
             </div>
           ))}
         </div>
       ) : (
         <>
-          <div
-            ref={parentRef}
-            className="admin-table-wrap"
-            style={users.length > VIRTUAL_THRESHOLD ? { maxHeight: '70vh', overflow: 'auto' } : undefined}
-          >
+          <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
                 <tr>
@@ -201,36 +233,24 @@ export default function AdminUsers() {
                   <th className="admin-th admin-th-sort" onClick={() => handleSort('bonus_balance')}>
                     Бонусы {sortBy === 'bonus_balance' && (sortOrder === 'desc' ? '↓' : '↑')}
                   </th>
+                  <th className="admin-th admin-center">Детали</th>
                 </tr>
               </thead>
-              <tbody
-                style={
-                  users.length > VIRTUAL_THRESHOLD
-                    ? { height: `${virtualizer.getTotalSize()}px`, position: 'relative' }
-                    : undefined
-                }
-              >
-                {users.length > VIRTUAL_THRESHOLD
-                  ? virtualizer.getVirtualItems().map((virtualRow: VirtualItem) => {
-                      const u = users[virtualRow.index];
-                      return (
-                        <UserTableRow
-                          key={u.id}
-                          u={u}
-                          mask
-                          style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            width: '100%',
-                            transform: `translateY(${virtualRow.start}px)`,
-                            height: `${virtualRow.size}px`,
-                          }}
-                        />
-                      );
-                    })
-                  : users.map((u) => (
-                      <UserTableRow key={u.id} u={u} mask />
+              <tbody>
+                {users.map((u) => (
+                      <tr key={u.id} className="admin-table-row">
+                        <td className="admin-td">{u.name ?? '—'}</td>
+                        <td className="admin-td">{maskPhone(u.phone)}</td>
+                        <td className="admin-td">{u.telegramUsername ? `@${u.telegramUsername}` : '—'}</td>
+                        <td className="admin-td admin-mono">{u.telegramId}</td>
+                        <td className="admin-td">{u.createdAt.slice(0, 10)}</td>
+                        <td className="admin-td admin-num">{u.orderCount}</td>
+                        <td className="admin-td admin-num">{u.totalSum.toLocaleString('ru-RU')} ₽</td>
+                        <td className="admin-td admin-num">{u.bonusBalance.toLocaleString('ru-RU')}</td>
+                        <td className="admin-td admin-center">
+                          <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => openDetails(u.id)}>Открыть</button>
+                        </td>
+                      </tr>
                     ))}
               </tbody>
             </table>
@@ -260,6 +280,12 @@ export default function AdminUsers() {
           )}
         </>
       )}
+      <UserDetailsPanel
+        open={detailsOpen}
+        user={details}
+        loading={detailsLoading}
+        onClose={() => setDetailsOpen(false)}
+      />
     </div>
   );
 }

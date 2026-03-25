@@ -45,6 +45,36 @@
   grid-column: 1 / -1;
 }
 
+.admin-user-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  border: 0;
+  z-index: 1400;
+}
+
+.admin-user-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: min(520px, 100vw);
+  height: 100vh;
+  overflow: auto;
+  background: var(--bg-main);
+  z-index: 1410;
+  padding: 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.22);
+}
+
+.admin-user-order-item {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
 @media (max-width: 900px) {
   .admin-mobile-nav-toggle {
     display: inline-flex;

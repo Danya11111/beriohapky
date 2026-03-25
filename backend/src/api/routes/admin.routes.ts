@@ -21,6 +21,7 @@ router.get('/config', asyncHandler(adminController.getConfig.bind(adminControlle
 router.get('/attribution-health', requireAdminPermission(ADMIN_PERMISSIONS.AUDIT_VIEW), asyncHandler(adminController.getAttributionHealth.bind(adminController)));
 router.get('/diagnostics/source-attribution', requireAdminPermission(ADMIN_PERMISSIONS.AUDIT_VIEW), asyncHandler(adminController.getAttributionHealth.bind(adminController)));
 router.get('/users', requireAdminPermission(ADMIN_PERMISSIONS.USERS_VIEW), asyncHandler(adminController.getUsers.bind(adminController)));
+router.get('/users/:id', requireAdminPermission(ADMIN_PERMISSIONS.USERS_VIEW), asyncHandler(adminController.getUserDetails.bind(adminController)));
 router.get('/forecast', requireAdminPermission(ADMIN_PERMISSIONS.FORECAST_VIEW), asyncHandler(adminController.getForecast.bind(adminController)));
 router.get('/daily-report-preview', requireAdminPermission(ADMIN_PERMISSIONS.DASHBOARD_VIEW), asyncHandler(adminController.getDailyReportPreview.bind(adminController)));
 router.get('/analytics/snapshot', requireAdminPermission(ADMIN_PERMISSIONS.DASHBOARD_VIEW), asyncHandler(adminController.getSnapshot.bind(adminController)));

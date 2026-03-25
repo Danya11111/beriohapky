@@ -88,6 +88,17 @@ interface AdminActionLogRow {
   created_at: Date;
 }
 
+interface UserDetailsRow {
+  id: number;
+  telegram_id: string;
+  telegram_username: string | null;
+  name_enc: string | null;
+  phone_enc: string | null;
+  bonus_balance: string;
+  created_at: Date;
+  source: string | null;
+}
+
 export const adminController = {
   /** GET /api/admin/audit-log?actionType=&entityType=&from=&to=&q=&limit= */
   async getAuditLog(req: Request, res: Response): Promise<void> {
@@ -96,6 +107,7 @@ export const adminController = {
     const from = typeof req.query.from === 'string' ? req.query.from.trim() : '';
     const to = typeof req.query.to === 'string' ? req.query.to.trim() : '';
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const beforeId = typeof req.query.beforeId === 'string' ? req.query.beforeId.trim() : '';
     const limit = Math.min(200, Math.max(10, parseInt(String(req.query.limit || '50'), 10) || 50));
 
     const params: unknown[] = [];
@@ -127,6 +139,10 @@ export const adminController = {
         OR COALESCE(admin_telegram_id::text, '') ILIKE $${params.length}
       )`);
     }
+    if (beforeId && /^\d+$/.test(beforeId)) {
+      params.push(beforeId);
+      where.push(`id < $${params.length}::bigint`);
+    }
     params.push(limit);
     const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const result = await db.query<AdminActionLogRow>(
@@ -138,8 +154,8 @@ export const adminController = {
       params
     );
     res.json(
-      buildSuccessResponse(
-        result.rows.map((row) => ({
+      buildSuccessResponse({
+        items: result.rows.map((row) => ({
           id: row.id,
           actorTelegramId: row.admin_telegram_id,
           role: row.admin_role,
@@ -155,18 +171,19 @@ export const adminController = {
           method: row.method,
           path: row.path,
           createdAt: row.created_at.toISOString(),
-        }))
-      )
+        })),
+        pageInfo: {
+          limit,
+          hasMore: result.rows.length >= limit,
+          nextBeforeId: result.rows.length > 0 ? result.rows[result.rows.length - 1].id : null,
+        },
+      })
     );
   },
 
   /** GET /api/admin/attribution-health — read-only attribution diagnostics for production support. */
   async getAttributionHealth(req: Request, res: Response): Promise<void> {
     assertModuleEnabled('dashboard');
-    if ((req as Request & { adminRole?: 'owner' | 'manager' | 'viewer' }).adminRole === 'viewer') {
-      throw new ForbiddenError('Viewer role cannot access attribution diagnostics');
-    }
-
     const [tableRows, columnRows, indexRows, pendingStats, sourceStats] = await Promise.all([
       db.query<{ exists: boolean }>(
         `SELECT EXISTS (
@@ -417,9 +434,83 @@ export const adminController = {
     }
   },
 
+  /** GET /api/admin/users/:id — operator details for a specific user. */
+  async getUserDetails(req: Request, res: Response): Promise<void> {
+    assertModuleEnabled('users');
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      throw new ValidationError('Invalid user id');
+    }
+    const userResult = await db.query<UserDetailsRow>(
+      `SELECT u.id, u.telegram_id::text, u.telegram_username, u.name AS name_enc, u.phone AS phone_enc,
+              u.bonus_balance::text, u.created_at,
+              (SELECT o.source FROM orders o WHERE o.user_id = u.id ORDER BY o.created_at ASC LIMIT 1) AS source
+       FROM users u
+       WHERE u.id = $1
+       LIMIT 1`,
+      [id]
+    );
+    if (!userResult.rowCount) {
+      throw new NotFoundError('User not found');
+    }
+    const row = userResult.rows[0];
+    const ordersAgg = await db.query<{ order_count: string; total_sum: string; paid_count: string; paid_sum: string; last_order_at: Date | null }>(
+      `SELECT
+         COUNT(*)::text AS order_count,
+         COALESCE(SUM(total), 0)::text AS total_sum,
+         COUNT(*) FILTER (WHERE payment_status IN ('confirmed', 'paid') OR status IN ('completed', 'delivered', 'shipped', 'in_delivery', 'ready'))::text AS paid_count,
+         COALESCE(SUM(total) FILTER (WHERE payment_status IN ('confirmed', 'paid') OR status IN ('completed', 'delivered', 'shipped', 'in_delivery', 'ready')), 0)::text AS paid_sum,
+         MAX(created_at) AS last_order_at
+       FROM orders
+       WHERE user_id = $1`,
+      [id]
+    );
+    const recentOrders = await db.query<{ id: number; status: string | null; payment_status: string | null; total: string; created_at: Date }>(
+      `SELECT id, status, payment_status, total::text, created_at
+       FROM orders
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 8`,
+      [id]
+    );
+    let name: string | null = null;
+    let phone: string | null = null;
+    try {
+      name = decrypt(row.name_enc);
+      phone = decrypt(row.phone_enc);
+    } catch {
+      name = null;
+      phone = null;
+    }
+    const agg = ordersAgg.rows[0];
+    res.json(
+      buildSuccessResponse({
+        id: row.id,
+        telegramId: row.telegram_id,
+        telegramUsername: row.telegram_username,
+        name,
+        phone,
+        source: row.source,
+        bonusBalance: parseFloat(row.bonus_balance) || 0,
+        createdAt: row.created_at.toISOString(),
+        orderCount: parseInt(agg?.order_count ?? '0', 10) || 0,
+        totalSum: parseFloat(agg?.total_sum ?? '0') || 0,
+        paidOrderCount: parseInt(agg?.paid_count ?? '0', 10) || 0,
+        paidTotalSum: parseFloat(agg?.paid_sum ?? '0') || 0,
+        lastOrderAt: agg?.last_order_at ? agg.last_order_at.toISOString() : null,
+        recentOrders: recentOrders.rows.map((order) => ({
+          id: order.id,
+          status: order.status,
+          paymentStatus: order.payment_status,
+          total: parseFloat(order.total) || 0,
+          createdAt: order.created_at.toISOString(),
+        })),
+      })
+    );
+  },
+
   /** GET /api/admin/config — feature flags and role for UI (no PII). */
   getConfig(req: Request, res: Response): void {
-    const role = (req as Request & { adminRole?: 'owner' | 'manager' | 'viewer' }).adminRole ?? 'owner';
     const access = (req as Request & { adminAccess?: { catalog: boolean; main: boolean } }).adminAccess ?? {
       catalog: false,
       main: false,
@@ -430,7 +521,6 @@ export const adminController = {
         modules: config.admin.modules,
         dashboardEnabled: config.admin.dashboardEnabled,
         access,
-        role,
         permissions: req.adminPermissions ?? [],
         trafficLinks: (customerData as any).trafficSources
           ? (customerData as any).trafficSources.sources.map((s: { code: string; label: string; hint?: string }) => ({

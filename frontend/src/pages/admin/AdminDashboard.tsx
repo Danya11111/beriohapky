@@ -2,7 +2,7 @@ import { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react';
 import { useAdminAnalytics, PeriodPreset } from '../../hooks/useAdminAnalytics';
 import DangerActionModal from '../../components/DangerActionModal';
 import { useAdminPolicy } from '../../hooks/useAdminPolicy';
-import { runAdminFloriaSync } from '../../api/admin.api';
+import { getAdminAttributionHealth, runAdminFloriaSync, type AdminAttributionHealth } from '../../api/admin.api';
 
 function ComparisonBadge({ value }: { value: number }) {
   if (value === 0) return <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>0%</span>;
@@ -362,9 +362,25 @@ export default function AdminDashboard() {
   const [syncLoading, setSyncLoading] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [opsLoading, setOpsLoading] = useState(false);
+  const [opsData, setOpsData] = useState<AdminAttributionHealth | null>(null);
   const revenueChartRef = useRef<HTMLDivElement>(null);
   const usersChartRef = useRef<HTMLDivElement>(null);
   const avgCheckChartRef = useRef<HTMLDivElement>(null);
+  const loadOps = useCallback(async () => {
+    setOpsLoading(true);
+    try {
+      const data = await getAdminAttributionHealth();
+      setOpsData(data);
+    } catch {
+      setOpsData(null);
+    } finally {
+      setOpsLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    void loadOps();
+  }, [loadOps]);
 
   const handlePreset = useCallback((p: PeriodPreset) => setPreset(p), [setPreset]);
 
@@ -501,6 +517,25 @@ export default function AdminDashboard() {
         </div>
       )}
       {syncNotice && <div className="admin-card" style={{ marginBottom: 12 }}>{syncNotice}</div>}
+      <div className="admin-card" style={{ marginBottom: 12 }}>
+        <div className="admin-section-header">
+          <h3 className="admin-card-title">Операционный статус</h3>
+          <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={loadOps} disabled={opsLoading}>
+            {opsLoading ? 'Обновление...' : 'Обновить'}
+          </button>
+        </div>
+        {!opsData ? (
+          <div className="admin-field-hint">Данные статуса временно недоступны.</div>
+        ) : (
+          <div style={{ display: 'grid', gap: 4 }}>
+            <div>Состояние: {opsData.status === 'ok' ? 'Стабильно' : 'Требует внимания'}</div>
+            <div>Активные attribution payload: {opsData.counters.pendingActive}</div>
+            <div>Просроченные payload: {opsData.counters.pendingExpiredUnconsumed}</div>
+            <div>Пользователи без source: {opsData.counters.usersWithoutPrimarySource}</div>
+            <div>Drift errors/warnings: {opsData.diagnostics?.driftSummary?.errorsCount ?? 0} / {opsData.diagnostics?.driftSummary?.warningsCount ?? 0}</div>
+          </div>
+        )}
+      </div>
 
       <div className="admin-dashboard-grid">
         <div className="admin-row-kpi admin-dashboard-metrics">

@@ -7,6 +7,7 @@ import { useAdminPermissions } from '../../hooks/useAdminPermissions';
 import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
 import { emptyCompositionRow, getApiErrorMessage, prepareImageForUpload } from './catalog/catalog.helpers';
 import type { Category, CategoryDraft, Product, ProductDraft } from './catalog/catalog.types';
+import { CategoriesList, ProductsList } from './catalog/CatalogLists';
 import './admin.css';
 
 export default function AdminCatalog() {
@@ -215,6 +216,19 @@ export default function AdminCatalog() {
       if (!query) return true;
       return product.name.toLowerCase().includes(query);
     });
+  };
+  const resetOrderDrafts = () => {
+    setOrderCategoryRows(categories.map((c) => ({ id: c.id, name: c.name, sort_order: c.sort_order ?? 0 })));
+    if (orderSelectedCategoryId === null) {
+      setOrderProductRows([]);
+      return;
+    }
+    let list: Product[];
+    if (orderSelectedCategoryId === ORDER_ALL) list = [...products];
+    else if (orderSelectedCategoryId === 0) list = products.filter((p) => p.category_id == null);
+    else list = products.filter((p) => p.category_id === orderSelectedCategoryId);
+    const sorted = list.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id - b.id);
+    setOrderProductRows(sorted.map((p, i) => ({ id: p.id, name: p.name, sort_order: i, images: p.images || [] })));
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -514,79 +528,18 @@ export default function AdminCatalog() {
             </form>
           )}
 
-          {compactView ? (
-            <div style={{ display: 'grid', gap: 10 }}>
-              {categories.map((c) => (
-                <div key={c.id} className="admin-card">
-                  <div style={{ fontWeight: 700 }}>{c.name}</div>
-                  <div>ID: {c.id}</div>
-                  <div>Статус: {c.is_active ? 'Активна' : 'Отключена'}</div>
-                  <div className="admin-cell-actions">
-                    <button
-                      className="admin-btn admin-btn-secondary admin-btn-sm"
-                      onClick={() => {
-                        setEditingCategory({
-                          ...c,
-                          product_ids: products.filter((p) => p.category_id === c.id).map((p) => p.id),
-                        });
-                        setCategoryProductSearch('');
-                        setShowOnlyUncategorized(false);
-                      }}
-                    >
-                      Ред.
-                    </button>
-                    <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => handleDeleteCategory(c.id)} style={{ color: 'red' }}>Удал.</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th className="admin-th admin-num">ID</th>
-                  <th className="admin-th">Название</th>
-                  <th className="admin-th admin-center">Статус</th>
-                  <th className="admin-th admin-center">Действия</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="admin-table-row">
-                  <td className="admin-td admin-num admin-mono">0</td>
-                  <td className="admin-td">Общая (все товары в наличии)</td>
-                  <td className="admin-td admin-center">✅</td>
-                  <td className="admin-td admin-center">Авто</td>
-                </tr>
-                {categories.map(c => (
-                  <tr key={c.id} className="admin-table-row">
-                    <td className="admin-td admin-num admin-mono">{c.id}</td>
-                    <td className="admin-td">{c.name}</td>
-                    <td className="admin-td admin-center">{c.is_active ? '✅' : '❌'}</td>
-                    <td className="admin-td admin-center">
-                      <div className="admin-cell-actions admin-cell-actions-center">
-                      <button
-                        className="admin-btn admin-btn-secondary admin-btn-sm"
-                        onClick={() => {
-                          setEditingCategory({
-                            ...c,
-                            product_ids: products.filter((p) => p.category_id === c.id).map((p) => p.id),
-                          });
-                          setCategoryProductSearch('');
-                          setShowOnlyUncategorized(false);
-                        }}
-                      >
-                        Ред.
-                      </button>
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => handleDeleteCategory(c.id)} style={{ color: 'red' }}>Удал.</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          )}
+          <CategoriesList
+            categories={categories}
+            products={products}
+            compactView={compactView}
+            canDelete={canDelete}
+            onDelete={handleDeleteCategory}
+            onEdit={(category) => {
+              setEditingCategory(category);
+              setCategoryProductSearch('');
+              setShowOnlyUncategorized(false);
+            }}
+          />
         </div>
       )}
 
@@ -645,6 +598,9 @@ export default function AdminCatalog() {
               disabled={!canReorder || orderSaving || orderCategoryRows.length === 0}
             >
               {orderSaving ? 'Сохранение…' : 'Сохранить порядок категорий'}
+            </button>
+            <button type="button" className="admin-btn admin-btn-secondary" onClick={resetOrderDrafts} disabled={orderSaving}>
+              Сбросить черновик
             </button>
           </div>
 
@@ -738,6 +694,9 @@ export default function AdminCatalog() {
                   disabled={!canReorder || orderSaving || orderProductRows.length === 0}
                 >
                   {orderSaving ? 'Сохранение…' : 'Сохранить порядок товаров'}
+                </button>
+                <button type="button" className="admin-btn admin-btn-secondary" onClick={resetOrderDrafts} disabled={orderSaving}>
+                  Сбросить черновик
                 </button>
               </>
             )}
@@ -1012,65 +971,15 @@ export default function AdminCatalog() {
             </form>
           )}
 
-          {loading ? <p>Загрузка...</p> : compactView ? (
-            <div style={{ display: 'grid', gap: 10 }}>
-              {products.map((p) => (
-                <div key={p.id} className="admin-card">
-                  <div style={{ fontWeight: 700 }}>{p.name}</div>
-                  <div>Категория: {p.category_name || '-'}</div>
-                  <div>Цена: {p.price} ₽</div>
-                  <div>Себестоимость: {p.cost_price != null ? `${p.cost_price} ₽` : '—'}</div>
-                  <div>Статус: {p.is_active ? 'Активен' : 'Выключен'}, {p.in_stock ? 'В наличии' : 'Нет в наличии'}</div>
-                  <div className="admin-cell-actions">
-                    <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => setEditingProduct(p)}>Ред.</button>
-                    <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => handleDeleteProduct(p.id)} style={{ color: 'red' }}>Удал.</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="admin-table-wrap">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th className="admin-th admin-num">ID</th>
-                    <th className="admin-th admin-center">Фото</th>
-                    <th className="admin-th">Название</th>
-                    <th className="admin-th">Категория</th>
-                    <th className="admin-th">Состав</th>
-                    <th className="admin-th admin-num">Цена</th>
-                    <th className="admin-th admin-num">Себестоимость</th>
-                    <th className="admin-th admin-center">Статус</th>
-                    <th className="admin-th admin-center">Действия</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {products.map(p => (
-                    <tr key={p.id} className="admin-table-row">
-                      <td className="admin-td admin-num admin-mono">{p.id}</td>
-                      <td className="admin-td admin-center admin-cell-photo">
-                        {p.images?.[0] && <img src={resolveImageUrl(p.images[0])} alt="" className="admin-thumb" />}
-                      </td>
-                      <td className="admin-td">{p.name}</td>
-                      <td className="admin-td">{p.category_name || '-'}</td>
-                      <td className="admin-td admin-cell-composition">{Array.isArray(p.composition) ? p.composition.map((line) => `${line.name} - ${line.quantity}`).join(', ') : '-'}</td>
-                      <td className="admin-td admin-num admin-mono">{p.price} ₽</td>
-                      <td className="admin-td admin-num admin-mono">{p.cost_price != null ? `${p.cost_price} ₽` : '—'}</td>
-                      <td className="admin-td admin-center admin-cell-status">
-                        {p.is_active ? '✅' : '❌'} {p.in_stock ? '📦' : '🚫'} {p.is_hit ? '🔥' : ''}
-                      </td>
-                      <td className="admin-td admin-center">
-                        <div className="admin-cell-actions admin-cell-actions-center">
-                        <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => setEditingProduct(p)}>Ред.</button>
-                        <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => handleDeleteProduct(p.id)} style={{ color: 'red' }}>Удал.</button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <ProductsList
+            products={products}
+            compactView={compactView}
+            loading={loading}
+            canUpdate={canUpdate}
+            canDelete={canDelete}
+            onEdit={(product) => setEditingProduct(product)}
+            onDelete={handleDeleteProduct}
+          />
         </div>
       )}
       <DangerActionModal

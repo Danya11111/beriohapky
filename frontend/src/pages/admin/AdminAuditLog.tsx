@@ -1,5 +1,6 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { isAxiosError } from 'axios';
+import { Link } from 'react-router-dom';
 import { getAdminAuditLog, type AdminAuditLogEntry } from '../../api/admin.api';
 import './admin.css';
 
@@ -29,6 +30,8 @@ export default function AdminAuditLog() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [entries, setEntries] = useState<AdminAuditLogEntry[]>([]);
+  const [nextBeforeId, setNextBeforeId] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
 
   const actionOptions = useMemo(
     () => [
@@ -64,7 +67,9 @@ export default function AdminAuditLog() {
         q: filters.q || undefined,
         limit: 100,
       });
-      setEntries(data);
+      setEntries(data.data);
+      setHasMore(Boolean(data.pagination?.hasMore));
+      setNextBeforeId(data.pagination?.nextBeforeId ?? null);
     } catch (err) {
       const apiMessage = isAxiosError(err)
         ? (err.response?.data as { error?: { message?: string } } | undefined)?.error?.message
@@ -74,6 +79,44 @@ export default function AdminAuditLog() {
       setLoading(false);
     }
   };
+  const loadMore = async () => {
+    if (!nextBeforeId || loading) return;
+    setLoading(true);
+    try {
+      const data = await getAdminAuditLog({
+        actionType: filters.actionType || undefined,
+        entityType: filters.entityType || undefined,
+        from: filters.from ? new Date(filters.from).toISOString() : undefined,
+        to: filters.to ? new Date(filters.to).toISOString() : undefined,
+        q: filters.q || undefined,
+        limit: 100,
+        beforeId: nextBeforeId,
+      });
+      setEntries((prev) => [...prev, ...data.data]);
+      setHasMore(Boolean(data.pagination?.hasMore));
+      setNextBeforeId(data.pagination?.nextBeforeId ?? null);
+    } finally {
+      setLoading(false);
+    }
+  };
+  const groupedByDate = useMemo(() => {
+    const map = new Map<string, AdminAuditLogEntry[]>();
+    entries.forEach((entry) => {
+      const key = new Date(entry.createdAt).toLocaleDateString('ru-RU');
+      map.set(key, [...(map.get(key) ?? []), entry]);
+    });
+    return Array.from(map.entries());
+  }, [entries]);
+  const resolveEntityLink = (entry: AdminAuditLogEntry): string | null => {
+    if (entry.entityType === 'category' || entry.entityType === 'product') return '/admin/catalog';
+    if (entry.entityType === 'promocode') return '/admin/promocodes';
+    if (entry.entityType === 'users' || entry.entityType === 'user') return '/admin/users';
+    return null;
+  };
+  useEffect(() => {
+    void runSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="admin-page">
@@ -136,19 +179,39 @@ export default function AdminAuditLog() {
 
       <div className="admin-card">
         {entries.length === 0 ? (
-          <div className="admin-field-hint">Нет записей. Примените фильтры или выполните действия в админке.</div>
+          <div className="admin-field-hint">По этим фильтрам записей нет. Уточните период/поиск или сбросьте фильтры.</div>
         ) : (
-          <div style={{ display: 'grid', gap: 10 }}>
-            {entries.map((entry) => (
-              <div key={entry.id} className="admin-card">
-                <div style={{ fontWeight: 700 }}>{formatActionLabel(entry.actionType)}</div>
-                <div>{formatEntityLabel(entry)}</div>
-                <div>Админ: {entry.actorTelegramId || '—'}</div>
-                <div>Статус: {entry.status === 'success' ? 'Успешно' : 'Ошибка'} ({entry.statusCode})</div>
-                {entry.reason && <div>Причина: {entry.reason}</div>}
-                <div>Когда: {new Date(entry.createdAt).toLocaleString('ru-RU')}</div>
+          <div style={{ display: 'grid', gap: 12 }}>
+            {groupedByDate.map(([dateLabel, dayEntries]) => (
+              <div key={dateLabel} style={{ display: 'grid', gap: 8 }}>
+                <div className="admin-field-label">Дата: {dateLabel}</div>
+                {dayEntries.map((entry) => (
+                  <div key={entry.id} className="admin-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ fontWeight: 700 }}>{formatActionLabel(entry.actionType)}</div>
+                      <div>{new Date(entry.createdAt).toLocaleTimeString('ru-RU')}</div>
+                    </div>
+                    <div>{formatEntityLabel(entry)}</div>
+                    <div>Админ: {entry.actorTelegramId || '—'}</div>
+                    <div>Статус: {entry.status === 'success' ? 'Успешно' : 'Ошибка'} ({entry.statusCode})</div>
+                    {entry.reason && <div>Причина: {entry.reason}</div>}
+                    {entry.changeSummary && <div>Изменения: {entry.changeSummary}</div>}
+                    {resolveEntityLink(entry) ? (
+                      <Link className="admin-link" to={resolveEntityLink(entry) || '#'}>
+                        Перейти к сущности
+                      </Link>
+                    ) : (
+                      <div className="admin-field-hint">Переход к сущности недоступен.</div>
+                    )}
+                  </div>
+                ))}
               </div>
             ))}
+            {hasMore && (
+              <button type="button" className="admin-btn admin-btn-secondary" disabled={loading} onClick={loadMore}>
+                {loading ? 'Загрузка...' : 'Загрузить еще'}
+              </button>
+            )}
           </div>
         )}
       </div>
