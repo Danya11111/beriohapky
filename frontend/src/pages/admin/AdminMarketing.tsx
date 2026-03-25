@@ -23,6 +23,13 @@ export default function AdminMarketing() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [customSources, setCustomSources] = useState<string[]>([]);
+  const [compactView, setCompactView] = useState<boolean>(() => window.innerWidth <= 900);
+
+  useEffect(() => {
+    const onResize = () => setCompactView(window.innerWidth <= 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     try {
@@ -215,6 +222,20 @@ export default function AdminMarketing() {
 
       <div className="admin-card" style={{ marginBottom: '20px' }}>
         <div className="admin-card-title">Сохраненные ссылки и переходы</div>
+        {compactView ? (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {sourceRows.map((row) => (
+              <div key={row.code} className="admin-card">
+                <div style={{ fontWeight: 700 }}>{row.code}</div>
+                <div><a href={row.link} onClick={(e) => { e.preventDefault(); handleCopy(row.code, row.link); }} className="admin-link">{row.link}</a></div>
+                <div>Переходы (период): {row.transitionsPeriod}</div>
+                <div>Переходы (всего): {row.transitionsTotal}</div>
+                <div>Заказов: {row.ordersPeriod}</div>
+                <div>Выручка: {row.revenuePeriod.toLocaleString('ru-RU')} ₽</div>
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="admin-table-wrap admin-sources-links-wrap">
           <table className="admin-table">
             <thead>
@@ -250,6 +271,7 @@ export default function AdminMarketing() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '12px', marginBottom: '20px' }}>

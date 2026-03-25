@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
 import { useAdminUsers, AdminUsersSortBy } from '../../hooks/useAdminUsers';
 import type { AdminUser } from '../../api/admin.api';
@@ -86,6 +86,12 @@ export default function AdminUsers() {
     setSort,
     resetFilters,
   } = useAdminUsers();
+  const [compactView, setCompactView] = useState<boolean>(() => window.innerWidth <= 900);
+  useEffect(() => {
+    const onResize = () => setCompactView(window.innerWidth <= 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const hasFilters = Boolean(from || to || source || search);
   const empty = !loading && users.length === 0;
@@ -153,6 +159,21 @@ export default function AdminUsers() {
           <button type="button" onClick={resetFilters} className="admin-btn admin-btn-primary">
             Сбросить фильтры
           </button>
+        </div>
+      ) : compactView ? (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {users.map((u) => (
+            <div key={u.id} className="admin-card">
+              <div><strong>{u.name ?? '—'}</strong></div>
+              <div>Телефон: {maskPhone(u.phone)}</div>
+              <div>Telegram: {u.telegramUsername ? `@${u.telegramUsername}` : '—'}</div>
+              <div>ID: {u.telegramId}</div>
+              <div>Регистрация: {u.createdAt.slice(0, 10)}</div>
+              <div>Заказов: {u.orderCount}</div>
+              <div>Сумма: {u.totalSum.toLocaleString('ru-RU')} ₽</div>
+              <div>Бонусы: {u.bonusBalance.toLocaleString('ru-RU')}</div>
+            </div>
+          ))}
         </div>
       ) : (
         <>

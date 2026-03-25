@@ -11,6 +11,7 @@ type Props = {
   requireReason?: boolean;
   onConfirm: (payload: { reason?: string }) => Promise<void> | void;
   onClose: () => void;
+  severity?: 'danger' | 'warning' | 'info';
 };
 
 export default function DangerActionModal({
@@ -24,6 +25,7 @@ export default function DangerActionModal({
   requireReason = false,
   onConfirm,
   onClose,
+  severity = 'danger',
 }: Props) {
   const [typedValue, setTypedValue] = useState('');
   const [reason, setReason] = useState('');
@@ -37,7 +39,7 @@ export default function DangerActionModal({
 
   return (
     <div className="admin-modal-backdrop" role="dialog" aria-modal="true">
-      <div className="admin-modal admin-modal-danger">
+      <div className={`admin-modal admin-modal-adaptive admin-modal-${severity}`}>
         <h3 className="admin-card-title">{title}</h3>
         <p>{description}</p>
         <p><strong>Объект:</strong> {entityLabel}</p>

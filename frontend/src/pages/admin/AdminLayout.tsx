@@ -7,14 +7,13 @@ import { getTelegramInitData } from '../../utils/initData';
 import AdminErrorBoundary from './AdminErrorBoundary';
 import './admin.css';
 import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
-import { useAdminPolicy } from '../../hooks/useAdminPolicy';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
   const { config: adminConfig, loading: adminConfigLoading, error: adminConfigError, reload: reloadAdminConfig } = useAdminConfig();
-  const policy = useAdminPolicy();
   const [status, setStatus] = useState<'loading' | 'forbidden' | 'ok'>('loading');
   const [forbiddenReason, setForbiddenReason] = useState<string>('');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // В Mini App при открытии админки запрашиваем полный экран (иначе может оставаться маленькое окно)
   useEffect(() => {
@@ -175,24 +174,24 @@ export default function AdminLayout() {
           </button>
           <div>
             <div className="admin-topbar-title">Панель управления</div>
-            <div className="admin-topbar-subtitle">
-              {policy.role ? `Роль: ${policy.role}` : 'Роль не определена'}
-              {policy.isReadOnly ? ' · режим только чтение' : ''}
-            </div>
+            <div className="admin-topbar-subtitle">Управление админ-панелью</div>
           </div>
         </div>
+        <button
+          type="button"
+          className="admin-btn admin-btn-secondary admin-mobile-nav-toggle"
+          onClick={() => setMobileNavOpen((v) => !v)}
+        >
+          Разделы
+        </button>
       </div>
-      {policy.isReadOnly && (
-        <div className="admin-card" style={{ margin: '0 12px 12px' }}>
-          Доступ ограничен: доступны только операции просмотра.
-        </div>
-      )}
-      <nav className="admin-nav-redesign" aria-label="Разделы админ-панели">
+      <nav className={`admin-nav-redesign ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Разделы админ-панели">
         {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end
+            onClick={() => setMobileNavOpen(false)}
             className={({ isActive }) => `admin-nav-item ${isActive ? 'is-active' : ''} ${item.enabled ? '' : 'is-locked'}`}
           >
             <span className="admin-nav-item-icon" aria-hidden>
@@ -202,6 +201,7 @@ export default function AdminLayout() {
           </NavLink>
         ))}
       </nav>
+      {mobileNavOpen && <button type="button" className="admin-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-label="Закрыть меню" />}
       <main
         className="admin-content"
         style={{

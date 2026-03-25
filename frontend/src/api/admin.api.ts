@@ -133,7 +133,7 @@ export type AdminConfig = {
     exportXlsx: boolean;
     forecast?: boolean;
   };
-  role: 'owner' | 'manager' | 'viewer';
+  role?: string;
   permissions?: AdminPermission[];
 };
 

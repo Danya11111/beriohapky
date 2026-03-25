@@ -268,9 +268,7 @@ export default function AdminExport() {
   return (
     <div className="admin-page">
       <div className="admin-card" style={{ marginBottom: '12px' }}>
-        Текущая роль: <strong>{policy.role ?? 'не определена'}</strong>
-        {policy.isReadOnly ? ' (только чтение)' : ''}
-        {!policy.canExportXlsx ? '. Экспорт XLSX недоступен для этой роли.' : ''}
+        {!policy.canExport ? 'Экспорт временно недоступен.' : !policy.canExportXlsx ? 'XLSX экспорт отключен в текущей конфигурации.' : 'Экспорт доступен.'}
       </div>
       {isTelegramWebApp && (
         <section className="admin-card admin-export-no-print" style={{ marginBottom: '16px' }}>

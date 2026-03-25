@@ -103,6 +103,7 @@ export default function AdminCatalog() {
   const [dangerState, setDangerState] = useState<{ type: 'category' | 'product'; id: number; label: string } | null>(null);
   const [dangerLoading, setDangerLoading] = useState(false);
   const [dangerError, setDangerError] = useState<string | null>(null);
+  const [compactView, setCompactView] = useState<boolean>(() => window.innerWidth <= 900);
   const { hasPermission } = useAdminPermissions();
   const canCreate = hasPermission(ADMIN_PERMISSIONS.CATALOG_CREATE);
   const canUpdate = hasPermission(ADMIN_PERMISSIONS.CATALOG_UPDATE);
@@ -115,6 +116,12 @@ export default function AdminCatalog() {
   const [orderProductRows, setOrderProductRows] = useState<Array<{ id: number; name: string; sort_order: number; images: string[] }>>([]);
   const [orderSaving, setOrderSaving] = useState(false);
   const ORDER_ALL = -1;
+
+  useEffect(() => {
+    const onResize = () => setCompactView(window.innerWidth <= 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     fetchCategories();
@@ -570,6 +577,33 @@ export default function AdminCatalog() {
             </form>
           )}
 
+          {compactView ? (
+            <div style={{ display: 'grid', gap: 10 }}>
+              {categories.map((c) => (
+                <div key={c.id} className="admin-card">
+                  <div style={{ fontWeight: 700 }}>{c.name}</div>
+                  <div>ID: {c.id}</div>
+                  <div>Статус: {c.is_active ? 'Активна' : 'Отключена'}</div>
+                  <div className="admin-cell-actions">
+                    <button
+                      className="admin-btn admin-btn-secondary admin-btn-sm"
+                      onClick={() => {
+                        setEditingCategory({
+                          ...c,
+                          product_ids: products.filter((p) => p.category_id === c.id).map((p) => p.id),
+                        });
+                        setCategoryProductSearch('');
+                        setShowOnlyUncategorized(false);
+                      }}
+                    >
+                      Ред.
+                    </button>
+                    <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => handleDeleteCategory(c.id)} style={{ color: 'red' }}>Удал.</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
@@ -615,6 +649,7 @@ export default function AdminCatalog() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
 
@@ -1040,7 +1075,23 @@ export default function AdminCatalog() {
             </form>
           )}
 
-          {loading ? <p>Загрузка...</p> : (
+          {loading ? <p>Загрузка...</p> : compactView ? (
+            <div style={{ display: 'grid', gap: 10 }}>
+              {products.map((p) => (
+                <div key={p.id} className="admin-card">
+                  <div style={{ fontWeight: 700 }}>{p.name}</div>
+                  <div>Категория: {p.category_name || '-'}</div>
+                  <div>Цена: {p.price} ₽</div>
+                  <div>Себестоимость: {p.cost_price != null ? `${p.cost_price} ₽` : '—'}</div>
+                  <div>Статус: {p.is_active ? 'Активен' : 'Выключен'}, {p.in_stock ? 'В наличии' : 'Нет в наличии'}</div>
+                  <div className="admin-cell-actions">
+                    <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => setEditingProduct(p)}>Ред.</button>
+                    <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => handleDeleteProduct(p.id)} style={{ color: 'red' }}>Удал.</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>

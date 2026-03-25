@@ -1,38 +1,39 @@
 import { useMemo } from 'react';
 import { useAdminConfig } from './useAdminConfig';
+import type { AdminConfig } from '../api/admin.api';
 
 export function useAdminPolicy() {
   const { config, loading, error } = useAdminConfig();
-  const role = config?.role ?? null;
-  const features = config?.features ?? null;
+  const features: Partial<AdminConfig['features']> = config?.features ?? {};
+  const modules: Partial<NonNullable<AdminConfig['modules']>> = config?.modules ?? {};
 
   return useMemo(() => {
-    const isOwner = role === 'owner';
-    const isManager = role === 'manager';
-    const isViewer = role === 'viewer';
-    const canViewAdmin = Boolean(config);
-    const canViewForecast = canViewAdmin && (isOwner || isManager || isViewer) && features?.forecast !== false;
-    const canRunFloriaSync = canViewAdmin && isOwner;
-    const canExport = canViewAdmin && (isOwner || isManager);
-    const canExportXlsx = canViewAdmin && isOwner && features?.exportXlsx !== false;
-    const canViewDiagnostics = canViewAdmin && (isOwner || isManager);
-    const canUseLegacyExports = canExport && !isViewer;
+    const isConfigReady = Boolean(config) && !loading;
+    const isConfigUnavailable = !loading && !config;
+    const configState = loading ? 'loading' : config ? 'ready' : 'unavailable';
+    const canAccessAdmin = isConfigReady;
+    const canViewForecast = canAccessAdmin && modules.forecast !== false && features.forecast !== false;
+    const canRunFloriaSync = canAccessAdmin;
+    const canExport = canAccessAdmin && modules.export !== false;
+    const canExportXlsx = canExport && features.exportXlsx !== false;
+    const canViewDiagnostics = canAccessAdmin;
+    const canUseLegacyExports = canExport;
 
     return {
       loading,
       error,
-      role,
-      isOwner,
-      isManager,
-      isViewer,
-      canViewAdmin,
+      configState,
+      isConfigReady,
+      isConfigUnavailable,
+      canAccessAdmin,
       canViewForecast,
       canRunFloriaSync,
       canExport,
       canExportXlsx,
       canViewDiagnostics,
       canUseLegacyExports,
-      isReadOnly: isViewer,
+      enabledModules: modules,
+      enabledFeatures: features,
     };
-  }, [config, loading, error, role, features, features?.forecast, features?.exportXlsx]);
+  }, [config, loading, error, features, modules]);
 }

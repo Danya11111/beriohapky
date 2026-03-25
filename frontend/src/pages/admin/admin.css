@@ -17,6 +17,75 @@
   border-radius: 12px;
   padding: 16px;
 }
+
+.admin-modal-adaptive {
+  max-height: min(90vh, 680px);
+  overflow-y: auto;
+}
+
+.admin-modal-danger {
+  border-color: rgba(200, 80, 80, 0.45);
+}
+
+.admin-mobile-nav-toggle {
+  display: none;
+}
+
+.admin-nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .admin-mobile-nav-toggle {
+    display: inline-flex;
+  }
+  .admin-nav-redesign {
+    position: fixed;
+    top: 0;
+    right: 0;
+    height: 100vh;
+    width: min(86vw, 340px);
+    z-index: 1100;
+    background: var(--bg-surface);
+    transform: translateX(102%);
+    transition: transform 0.2s ease;
+    overflow-y: auto;
+    padding-top: max(16px, env(safe-area-inset-top, 0px));
+  }
+  .admin-nav-redesign.is-open {
+    transform: translateX(0);
+  }
+  .admin-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    border: none;
+    background: rgba(0, 0, 0, 0.35);
+    z-index: 1000;
+  }
+}
+
+@media (max-width: 680px) {
+  .admin-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .admin-modal-adaptive {
+    width: 100%;
+    max-width: 100%;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  .admin-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .admin-filters .admin-btn,
+  .admin-filters .admin-input {
+    width: 100%;
+  }
+}
 /* Admin panel: cards, table, filters, dark theme support */
 
 /* Полная ширина в Mini App: админка не ограничена узким контейнером */

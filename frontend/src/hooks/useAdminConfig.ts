@@ -42,5 +42,5 @@ export function useAdminConfig() {
 
   const reload = () => setReloadKey((v) => v + 1);
 
-  return { config, loading, error, reload, features: config?.features ?? null, role: config?.role ?? null };
+  return { config, loading, error, reload, features: config?.features ?? null };
 }

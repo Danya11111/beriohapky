@@ -58,6 +58,12 @@ export default function AdminPromocodes() {
   const canCreate = hasPermission(ADMIN_PERMISSIONS.PROMOCODES_CREATE);
   const canUpdate = hasPermission(ADMIN_PERMISSIONS.PROMOCODES_UPDATE);
   const canDelete = hasPermission(ADMIN_PERMISSIONS.PROMOCODES_DELETE);
+  const [compactView, setCompactView] = useState<boolean>(() => window.innerWidth <= 900);
+  useEffect(() => {
+    const onResize = () => setCompactView(window.innerWidth <= 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -270,6 +276,24 @@ export default function AdminPromocodes() {
         </div>
       </form>
 
+      {compactView ? (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {rows.map((row) => (
+            <div key={row.id} className="admin-card">
+              <div style={{ fontWeight: 700 }}>{row.code}</div>
+              <div>{row.discountType === 'percent' ? `${row.discountValue}%` : `${row.discountValue} ₽`}</div>
+              <div>Мин. сумма: {row.minOrderSum} ₽</div>
+              <div>Использовано: {row.usageCount}{row.usageLimit != null ? ` / ${row.usageLimit}` : ''}</div>
+              <div>Статус: {row.isActive ? 'Активен' : 'Выключен'}</div>
+              <div className="admin-cell-actions">
+                <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => startEdit(row)}>Ред.</button>
+                <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => toggleActive(row)}>{row.isActive ? 'Выкл' : 'Вкл'}</button>
+                <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => remove(row)} style={{ color: 'red' }}>Удал.</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="admin-table-wrap">
         <table className="admin-table">
           <thead>
@@ -325,6 +349,7 @@ export default function AdminPromocodes() {
           </tbody>
         </table>
       </div>
+      )}
       <DangerActionModal
         open={dangerRow != null}
         title="Удаление промокода"

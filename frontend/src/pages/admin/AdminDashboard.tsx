@@ -490,14 +490,14 @@ export default function AdminDashboard() {
           className="admin-btn admin-btn-secondary"
           disabled={!policy.canRunFloriaSync || syncLoading}
           onClick={() => setSyncConfirmOpen(true)}
-          title={policy.canRunFloriaSync ? 'Ручной запуск синхронизации Floria' : 'Действие доступно только owner'}
+          title={policy.canRunFloriaSync ? 'Ручной запуск синхронизации Floria' : 'Действие временно недоступно'}
         >
           {syncLoading ? 'Синхронизация...' : 'Синхронизировать Floria'}
         </button>
       </div>
       {!policy.canRunFloriaSync && (
         <div className="admin-card" style={{ marginBottom: 12 }}>
-          Ручная синхронизация Floria доступна только владельцу.
+          Ручная синхронизация временно недоступна.
         </div>
       )}
       {syncNotice && <div className="admin-card" style={{ marginBottom: 12 }}>{syncNotice}</div>}
