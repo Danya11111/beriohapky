@@ -1,5 +1,8 @@
 import { memo, useMemo, useCallback, useState, useRef, useEffect } from 'react';
 import { useAdminAnalytics, PeriodPreset } from '../../hooks/useAdminAnalytics';
+import DangerActionModal from '../../components/DangerActionModal';
+import { useAdminPolicy } from '../../hooks/useAdminPolicy';
+import { runAdminFloriaSync } from '../../api/admin.api';
 
 function ComparisonBadge({ value }: { value: number }) {
   if (value === 0) return <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>0%</span>;
@@ -354,6 +357,11 @@ const PERIOD_OPTIONS: { preset: PeriodPreset; label: string }[] = [
 
 export default function AdminDashboard() {
   const { data, loading, error, preset, from, to, setPreset, setCustomFrom, setCustomTo, refetch } = useAdminAnalytics('30d');
+  const policy = useAdminPolicy();
+  const [syncConfirmOpen, setSyncConfirmOpen] = useState(false);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const revenueChartRef = useRef<HTMLDivElement>(null);
   const usersChartRef = useRef<HTMLDivElement>(null);
   const avgCheckChartRef = useRef<HTMLDivElement>(null);
@@ -477,7 +485,22 @@ export default function AdminDashboard() {
         <button type="button" onClick={refetch} className="admin-btn admin-btn-secondary" title="Обновить данные" aria-label="Обновить данные дашборда">
           🔄 Обновить
         </button>
+        <button
+          type="button"
+          className="admin-btn admin-btn-secondary"
+          disabled={!policy.canRunFloriaSync || syncLoading}
+          onClick={() => setSyncConfirmOpen(true)}
+          title={policy.canRunFloriaSync ? 'Ручной запуск синхронизации Floria' : 'Действие доступно только owner'}
+        >
+          {syncLoading ? 'Синхронизация...' : 'Синхронизировать Floria'}
+        </button>
       </div>
+      {!policy.canRunFloriaSync && (
+        <div className="admin-card" style={{ marginBottom: 12 }}>
+          Ручная синхронизация Floria доступна только владельцу.
+        </div>
+      )}
+      {syncNotice && <div className="admin-card" style={{ marginBottom: 12 }}>{syncNotice}</div>}
 
       <div className="admin-dashboard-grid">
         <div className="admin-row-kpi admin-dashboard-metrics">
@@ -679,6 +702,32 @@ export default function AdminDashboard() {
           </div>
         ) : null}
       </div>
+      <DangerActionModal
+        open={syncConfirmOpen}
+        title="Подтверждение синхронизации"
+        description="Будет запущена ресурсоемкая ручная синхронизация. Во время выполнения возможна повышенная нагрузка."
+        entityLabel="Floria Sync"
+        confirmationText="SYNC"
+        requireReason
+        loading={syncLoading}
+        error={syncError}
+        onClose={() => {
+          if (!syncLoading) setSyncConfirmOpen(false);
+        }}
+        onConfirm={async ({ reason }) => {
+          setSyncLoading(true);
+          setSyncError(null);
+          try {
+            await runAdminFloriaSync(reason);
+            setSyncConfirmOpen(false);
+            setSyncNotice('Синхронизация запущена.');
+          } catch (e) {
+            setSyncError(e instanceof Error ? e.message : 'Не удалось запустить синхронизацию');
+          } finally {
+            setSyncLoading(false);
+          }
+        }}
+      />
     </div>
   );
 }

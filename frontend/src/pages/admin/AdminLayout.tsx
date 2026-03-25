@@ -7,10 +7,12 @@ import { getTelegramInitData } from '../../utils/initData';
 import AdminErrorBoundary from './AdminErrorBoundary';
 import './admin.css';
 import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
+import { useAdminPolicy } from '../../hooks/useAdminPolicy';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
   const { config: adminConfig, loading: adminConfigLoading, error: adminConfigError, reload: reloadAdminConfig } = useAdminConfig();
+  const policy = useAdminPolicy();
   const [status, setStatus] = useState<'loading' | 'forbidden' | 'ok'>('loading');
   const [forbiddenReason, setForbiddenReason] = useState<string>('');
 
@@ -173,10 +175,18 @@ export default function AdminLayout() {
           </button>
           <div>
             <div className="admin-topbar-title">Панель управления</div>
-            <div className="admin-topbar-subtitle">Управление товарами и разделами</div>
+            <div className="admin-topbar-subtitle">
+              {policy.role ? `Роль: ${policy.role}` : 'Роль не определена'}
+              {policy.isReadOnly ? ' · режим только чтение' : ''}
+            </div>
           </div>
         </div>
       </div>
+      {policy.isReadOnly && (
+        <div className="admin-card" style={{ margin: '0 12px 12px' }}>
+          Доступ ограничен: доступны только операции просмотра.
+        </div>
+      )}
       <nav className="admin-nav-redesign" aria-label="Разделы админ-панели">
         {navItems.map((item) => (
           <NavLink

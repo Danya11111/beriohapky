@@ -319,3 +319,7 @@ export async function deleteAdminPromocode(id: number, reason?: string): Promise
   });
 }
 
+export async function runAdminFloriaSync(reason?: string): Promise<void> {
+  await apiClient.post('/api/admin/floria/sync', reason ? { reason } : {});
+}
+

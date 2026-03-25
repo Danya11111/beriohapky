@@ -9,6 +9,8 @@ import { getDashboardReportPrintHtml } from './dashboardReportPrintHtml';
 import DashboardReportPrint from './DashboardReportPrint';
 import { useAdminPermissions } from '../../hooks/useAdminPermissions';
 import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
+import { useAdminPolicy } from '../../hooks/useAdminPolicy';
+import DangerActionModal from '../../components/DangerActionModal';
 import './admin.css';
 
 const isTelegramWebApp = typeof window !== 'undefined' && typeof (window as unknown as { Telegram?: { WebApp?: unknown } }).Telegram?.WebApp !== 'undefined';
@@ -194,8 +196,13 @@ export default function AdminExport() {
 
   const [usersDownloading, setUsersDownloading] = useState<'xlsx' | null>(null);
   const { hasPermission } = useAdminPermissions();
+  const policy = useAdminPolicy();
   const canExportCsv = hasPermission(ADMIN_PERMISSIONS.EXPORT_CSV) || hasPermission(ADMIN_PERMISSIONS.USERS_EXPORT_CSV);
   const canExportXlsx = hasPermission(ADMIN_PERMISSIONS.EXPORT_XLSX) || hasPermission(ADMIN_PERMISSIONS.USERS_EXPORT_XLSX);
+  const [legacyOpen, setLegacyOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<null | 'users-xlsx' | 'month' | 'period'>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const handleDownloadUsersXlsx = useCallback(async () => {
     try {
@@ -238,8 +245,33 @@ export default function AdminExport() {
     downloadByPeriod({ from, to, format, type });
   };
 
+  const runConfirmedAction = async (reason?: string) => {
+    try {
+      setConfirmError(null);
+      setConfirmLoading(true);
+      if (confirmAction === 'users-xlsx') {
+        await handleDownloadUsersXlsx();
+      } else if (confirmAction === 'month') {
+        handleMonthDownload();
+      } else if (confirmAction === 'period') {
+        handlePeriodDownload();
+      }
+      setConfirmAction(null);
+    } catch (e) {
+      setConfirmError(e instanceof Error ? e.message : 'Не удалось выполнить действие');
+    } finally {
+      setConfirmLoading(false);
+      void reason;
+    }
+  };
+
   return (
     <div className="admin-page">
+      <div className="admin-card" style={{ marginBottom: '12px' }}>
+        Текущая роль: <strong>{policy.role ?? 'не определена'}</strong>
+        {policy.isReadOnly ? ' (только чтение)' : ''}
+        {!policy.canExportXlsx ? '. Экспорт XLSX недоступен для этой роли.' : ''}
+      </div>
       {isTelegramWebApp && (
         <section className="admin-card admin-export-no-print" style={{ marginBottom: '16px' }}>
           <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: 0 }}>
@@ -303,12 +335,12 @@ export default function AdminExport() {
         ) : null}
       </div>
 
-      {/* Users report: CSV/XLSX + print */}
+      {/* Основные экспорты */}
       <section className="admin-card admin-export-no-print" style={{ marginBottom: '24px' }}>
-        <div className="admin-card-title">Экспорт по пользователям</div>
+        <div className="admin-card-title">Основные экспорты</div>
         <div className="admin-filters" style={{ flexWrap: 'wrap', gap: '10px' }}>
           {features?.exportXlsx !== false && canExportXlsx && (
-            <button type="button" onClick={handleDownloadUsersXlsx} disabled={usersDownloading !== null} className="admin-btn admin-btn-primary" aria-busy={usersDownloading === 'xlsx'} aria-label="Скачать отчёт по пользователям в XLSX">
+            <button type="button" onClick={() => setConfirmAction('users-xlsx')} disabled={usersDownloading !== null} className="admin-btn admin-btn-primary" aria-busy={usersDownloading === 'xlsx'} aria-label="Скачать отчёт по пользователям в XLSX">
               {usersDownloading === 'xlsx' ? 'Скачивание…' : 'Скачать XLSX'}
             </button>
           )}
@@ -365,8 +397,21 @@ export default function AdminExport() {
         )}
       </div>
 
-      {/* Legacy: export by month */}
+      {/* Legacy exports */}
       <section className="admin-card admin-export-no-print" style={{ marginBottom: '24px' }}>
+        <div className="admin-card-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Legacy/расширенные экспорты</span>
+          <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => setLegacyOpen((v) => !v)}>
+            {legacyOpen ? 'Свернуть' : 'Развернуть'}
+          </button>
+        </div>
+        {!policy.canUseLegacyExports && (
+          <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+            Для вашей роли legacy-экспорты недоступны.
+          </p>
+        )}
+        {legacyOpen && policy.canUseLegacyExports && (
+        <>
         <div className="admin-card-title">Экспорт по месяцу</div>
         <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
           Выберите месяц — по нему выгружаются пользователи и заказы.
@@ -380,14 +425,10 @@ export default function AdminExport() {
             style={{ minWidth: '140px' }}
             title="Месяц для экспорта"
           />
-          <button type="button" onClick={handleMonthDownload} disabled={loading || !canExportCsv} className="admin-btn admin-btn-primary">
+          <button type="button" onClick={() => setConfirmAction('month')} disabled={loading || !canExportCsv} className="admin-btn admin-btn-primary">
             {loading ? 'Скачивание…' : 'Скачать CSV'}
           </button>
         </div>
-      </section>
-
-      {/* Legacy: export by period */}
-      <section className="admin-card admin-export-no-print">
         <div className="admin-card-title">Экспорт за период</div>
         <div className="admin-filters" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '12px' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -438,7 +479,7 @@ export default function AdminExport() {
           </div>
           <button
             type="button"
-            onClick={handlePeriodDownload}
+            onClick={() => setConfirmAction('period')}
             disabled={loading || !from || !to || (format === 'xlsx' ? !canExportXlsx : !canExportCsv)}
             className="admin-btn admin-btn-primary"
           >
@@ -450,9 +491,27 @@ export default function AdminExport() {
             </div>
           )}
         </div>
+        </>
+        )}
       </section>
 
       {error && <div className="admin-error admin-export-no-print" style={{ marginTop: '16px' }}>{error}</div>}
+      <DangerActionModal
+        open={confirmAction != null}
+        title="Подтверждение экспорта"
+        description="Экспорт может содержать чувствительные данные и создать нагрузку на сервер."
+        entityLabel={confirmAction === 'users-xlsx' ? 'Users XLSX' : confirmAction === 'month' ? 'Legacy month CSV' : 'Legacy period export'}
+        confirmationText="EXPORT"
+        requireReason
+        loading={confirmLoading}
+        error={confirmError}
+        onClose={() => {
+          if (!confirmLoading) setConfirmAction(null);
+        }}
+        onConfirm={async ({ reason }) => {
+          await runConfirmedAction(reason);
+        }}
+      />
     </div>
   );
 }

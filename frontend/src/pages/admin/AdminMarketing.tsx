@@ -123,7 +123,7 @@ export default function AdminMarketing() {
     return <div className="admin-error">{error}</div>;
   }
   if (!marketing) {
-    return <div style={{ color: 'var(--text-secondary)' }}>Нет данных. All marketing metrics calculated server-side.</div>;
+    return <div style={{ color: 'var(--text-secondary)' }}>Нет данных. Все маркетинговые метрики рассчитываются на сервере.</div>;
   }
 
   const cohort = marketing.cohortAnalysis ?? [];
