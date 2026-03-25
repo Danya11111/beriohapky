@@ -154,6 +154,7 @@ export default function AdminLayout() {
     { to: '/admin/forecast', label: 'Прогноз', icon: '⌁', visible: permissions.has(ADMIN_PERMISSIONS.FORECAST_VIEW), enabled: !!adminConfig?.modules?.forecast && adminConfig?.features?.forecast !== false },
     { to: '/admin/marketing', label: 'Источники', icon: '🔗', visible: permissions.has(ADMIN_PERMISSIONS.MARKETING_VIEW), enabled: !!adminConfig?.modules?.marketing },
     { to: '/admin/promocodes', label: 'Промокоды', icon: '🏷', visible: permissions.has(ADMIN_PERMISSIONS.PROMOCODES_VIEW), enabled: !!adminConfig?.modules?.promocodes },
+    { to: '/admin/audit', label: 'Журнал', icon: '🧾', visible: permissions.has(ADMIN_PERMISSIONS.AUDIT_VIEW), enabled: true },
   ].filter((item) => item.visible);
 
   return (

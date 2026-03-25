@@ -19,6 +19,7 @@ import AdminExport from './pages/admin/AdminExport';
 import AdminForecast from './pages/admin/AdminForecast';
 import AdminMarketing from './pages/admin/AdminMarketing';
 import AdminPromocodes from './pages/admin/AdminPromocodes';
+import AdminAuditLog from './pages/admin/AdminAuditLog';
 import AdminAccessGate from './pages/admin/AdminAccessGate';
 import { getMe } from './api/users.api';
 import { useWebVitals } from './hooks/useWebVitals';
@@ -81,6 +82,9 @@ function AdminStartRedirect() {
   }
   if (permissions.has(ADMIN_PERMISSIONS.PROMOCODES_VIEW) && config?.modules?.promocodes) {
     return <Navigate to="/admin/promocodes" replace />;
+  }
+  if (permissions.has(ADMIN_PERMISSIONS.AUDIT_VIEW)) {
+    return <Navigate to="/admin/audit" replace />;
   }
   if (permissions.has(ADMIN_PERMISSIONS.MARKETING_VIEW) || hasMainAccess) {
     return <Navigate to="/admin/marketing" replace />;
@@ -505,6 +509,7 @@ function App() {
           <Route path="users" element={<AdminAccessGate moduleKey="users" requirePermission={ADMIN_PERMISSIONS.USERS_VIEW}><AdminUsers /></AdminAccessGate>} />
           <Route path="marketing" element={<AdminAccessGate moduleKey="marketing" requirePermission={ADMIN_PERMISSIONS.MARKETING_VIEW}><AdminMarketing /></AdminAccessGate>} />
           <Route path="promocodes" element={<AdminAccessGate moduleKey="promocodes" requirePermission={ADMIN_PERMISSIONS.PROMOCODES_VIEW}><AdminPromocodes /></AdminAccessGate>} />
+          <Route path="audit" element={<AdminAccessGate requirePermission={ADMIN_PERMISSIONS.AUDIT_VIEW}><AdminAuditLog /></AdminAccessGate>} />
           <Route path="forecast" element={<AdminAccessGate moduleKey="forecast" requirePermission={ADMIN_PERMISSIONS.FORECAST_VIEW}><AdminForecast /></AdminAccessGate>} />
           <Route path="export" element={<AdminAccessGate moduleKey="export" requirePermission={ADMIN_PERMISSIONS.EXPORT_VIEW}><AdminExport /></AdminAccessGate>} />
         </Route>

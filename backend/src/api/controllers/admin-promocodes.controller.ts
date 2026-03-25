@@ -66,7 +66,7 @@ export const adminPromocodesController = {
   },
 
   async create(req: Request, res: Response): Promise<void> {
-    req.adminAudit = { action: 'admin.promocodes.create', targetEntityType: 'promocode' };
+    req.adminAudit = { action: 'admin.promocodes.create', targetEntityType: 'promocode', targetEntityLabel: String(req.body?.code || '') };
     assertPromocodesModuleEnabled();
     const body = req.body || {};
     const code = normalizeCode(body.code);
@@ -112,7 +112,7 @@ export const adminPromocodesController = {
   },
 
   async update(req: Request, res: Response): Promise<void> {
-    req.adminAudit = { action: 'admin.promocodes.update', targetEntityType: 'promocode', targetEntityId: req.params.id };
+    req.adminAudit = { action: 'admin.promocodes.update', targetEntityType: 'promocode', targetEntityId: req.params.id, targetEntityLabel: typeof req.body?.code === 'string' ? req.body.code : undefined };
     assertPromocodesModuleEnabled();
     const id = Number(req.params.id);
     if (!Number.isFinite(id) || id <= 0) throw new ValidationError('Invalid promocode id');

@@ -54,6 +54,7 @@ export default function AdminPromocodes() {
   const [dangerRow, setDangerRow] = useState<AdminPromocode | null>(null);
   const [dangerLoading, setDangerLoading] = useState(false);
   const [dangerError, setDangerError] = useState<string | null>(null);
+  const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
   const { hasPermission } = useAdminPermissions();
   const canCreate = hasPermission(ADMIN_PERMISSIONS.PROMOCODES_CREATE);
   const canUpdate = hasPermission(ADMIN_PERMISSIONS.PROMOCODES_UPDATE);
@@ -150,11 +151,16 @@ export default function AdminPromocodes() {
   };
 
   const toggleActive = async (row: AdminPromocode) => {
+    if (statusUpdatingId === row.id) return;
     try {
+      setStatusUpdatingId(row.id);
       await updateAdminPromocode(row.id, { isActive: !row.isActive });
       await load();
+      setNotice('Статус промокода обновлен. Действие зафиксировано в журнале.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось изменить статус');
+    } finally {
+      setStatusUpdatingId(null);
     }
   };
 
@@ -287,7 +293,7 @@ export default function AdminPromocodes() {
               <div>Статус: {row.isActive ? 'Активен' : 'Выключен'}</div>
               <div className="admin-cell-actions">
                 <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => startEdit(row)}>Ред.</button>
-                <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => toggleActive(row)}>{row.isActive ? 'Выкл' : 'Вкл'}</button>
+                <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate || statusUpdatingId === row.id} onClick={() => toggleActive(row)}>{statusUpdatingId === row.id ? '...' : row.isActive ? 'Выкл' : 'Вкл'}</button>
                 <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => remove(row)} style={{ color: 'red' }}>Удал.</button>
               </div>
             </div>
@@ -335,8 +341,8 @@ export default function AdminPromocodes() {
                       <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => startEdit(row)}>
                         Ред.
                       </button>
-                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate} onClick={() => toggleActive(row)}>
-                        {row.isActive ? 'Выкл' : 'Вкл'}
+                      <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canUpdate || statusUpdatingId === row.id} onClick={() => toggleActive(row)}>
+                        {statusUpdatingId === row.id ? '...' : row.isActive ? 'Выкл' : 'Вкл'}
                       </button>
                       <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={!canDelete} onClick={() => remove(row)} style={{ color: 'red' }}>
                         Удал.
@@ -370,7 +376,7 @@ export default function AdminPromocodes() {
             await deleteAdminPromocode(dangerRow.id, reason);
             await load();
             setDangerRow(null);
-            setNotice(reason ? 'Промокод удален. Причина сохранена в аудит-контексте запроса.' : 'Промокод удален.');
+            setNotice(reason ? 'Промокод удален. Причина и действие зафиксированы в журнале.' : 'Промокод удален. Действие зафиксировано в журнале.');
           } catch (e) {
             setDangerError(e instanceof Error ? e.message : 'Не удалось удалить промокод');
           } finally {

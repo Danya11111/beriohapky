@@ -272,6 +272,33 @@ export type AdminPromocode = {
   updatedAt: string | null;
 };
 
+export type AdminAuditLogEntry = {
+  id: string;
+  actorTelegramId: string | null;
+  role: string | null;
+  actionType: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  entityLabel: string | null;
+  reason: string | null;
+  changeSummary: string | null;
+  status: 'success' | 'failure';
+  statusCode: number;
+  durationMs: number | null;
+  method: string;
+  path: string;
+  createdAt: string;
+};
+
+export type AdminAuditLogFilters = {
+  actionType?: string;
+  entityType?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  limit?: number;
+};
+
 export async function getAdminExportUsersReportJson(): Promise<UserReportRow[]> {
   const res = await apiClient.get<{ success: true; data: UserReportRow[] }>('/api/admin/export/users-report?format=json');
   return res.data?.data ?? [];
@@ -321,5 +348,17 @@ export async function deleteAdminPromocode(id: number, reason?: string): Promise
 
 export async function runAdminFloriaSync(reason?: string): Promise<void> {
   await apiClient.post('/api/admin/floria/sync', reason ? { reason } : {});
+}
+
+export async function getAdminAuditLog(filters: AdminAuditLogFilters = {}): Promise<AdminAuditLogEntry[]> {
+  const q = new URLSearchParams();
+  if (filters.actionType) q.set('actionType', filters.actionType);
+  if (filters.entityType) q.set('entityType', filters.entityType);
+  if (filters.from) q.set('from', filters.from);
+  if (filters.to) q.set('to', filters.to);
+  if (filters.q) q.set('q', filters.q);
+  if (filters.limit != null) q.set('limit', String(filters.limit));
+  const res = await apiClient.get<{ success: true; data: AdminAuditLogEntry[] }>(`/api/admin/audit-log?${q.toString()}`);
+  return res.data?.data ?? [];
 }
 

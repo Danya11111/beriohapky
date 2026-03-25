@@ -12,7 +12,9 @@ type AdminAuditContext = {
   action: string;
   targetEntityType?: string;
   targetEntityId?: string | number;
+  targetEntityLabel?: string;
   reason?: string;
+  changeSummary?: string;
 };
 
 declare global {

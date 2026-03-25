@@ -99,6 +99,41 @@ async function startServer(): Promise<void> {
     } catch (schemaErr) {
       logger.warn('Failed to ensure promocodes schema guard', { schemaErr });
     }
+    try {
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS admin_action_logs (
+          id BIGSERIAL PRIMARY KEY,
+          admin_telegram_id BIGINT,
+          admin_role VARCHAR(20),
+          method VARCHAR(16) NOT NULL,
+          path TEXT NOT NULL,
+          action_type VARCHAR(120),
+          entity_type VARCHAR(64),
+          entity_id VARCHAR(128),
+          entity_label TEXT,
+          reason TEXT,
+          change_summary TEXT,
+          status VARCHAR(16) NOT NULL,
+          status_code INTEGER NOT NULL,
+          duration_ms INTEGER,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_admin_action_logs_created_at
+        ON admin_action_logs (created_at DESC)
+      `);
+      await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_admin_action_logs_action_type
+        ON admin_action_logs (action_type)
+      `);
+      await db.query(`
+        CREATE INDEX IF NOT EXISTS idx_admin_action_logs_entity
+        ON admin_action_logs (entity_type, entity_id)
+      `);
+    } catch (schemaErr) {
+      logger.warn('Failed to ensure admin_action_logs schema guard', { schemaErr });
+    }
 
     // Attribution schema guard: keeps source attribution resilient even when migrations are disabled.
     try {

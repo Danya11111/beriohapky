@@ -35,6 +35,16 @@
   display: none;
 }
 
+.admin-filters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.admin-field-wide {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 900px) {
   .admin-mobile-nav-toggle {
     display: inline-flex;

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../../utils/logger';
+import { db } from '../../database/connection';
 
 /** Mask IP to /24 (e.g. 192.168.1.100 -> 192.168.1.0). CHANGE: no PII, no query values. */
 function maskIpV24(ip: string | undefined): string {
@@ -36,7 +37,7 @@ export function adminAuditLog(req: Request, _res: Response, next: NextFunction):
   });
   const startedAt = Date.now();
   _res.on('finish', () => {
-    logger.info('Admin action result', {
+    const logPayload = {
       path,
       method,
       telegramId,
@@ -44,11 +45,38 @@ export function adminAuditLog(req: Request, _res: Response, next: NextFunction):
       action: req.adminAudit?.action,
       targetEntityType: req.adminAudit?.targetEntityType,
       targetEntityId: req.adminAudit?.targetEntityId,
+      targetEntityLabel: req.adminAudit?.targetEntityLabel,
       reason: req.adminAudit?.reason,
+      changeSummary: req.adminAudit?.changeSummary,
       statusCode: _res.statusCode,
       result: _res.statusCode >= 400 ? 'failure' : 'success',
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
+    };
+    logger.info('Admin action result', logPayload);
+    void db.query(
+      `INSERT INTO admin_action_logs
+      (admin_telegram_id, admin_role, method, path, action_type, entity_type, entity_id, entity_label, reason, change_summary, status, status_code, duration_ms)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [
+        telegramId ?? null,
+        role ?? null,
+        method,
+        path,
+        req.adminAudit?.action ?? null,
+        req.adminAudit?.targetEntityType ?? null,
+        req.adminAudit?.targetEntityId != null ? String(req.adminAudit.targetEntityId) : null,
+        req.adminAudit?.targetEntityLabel ?? null,
+        req.adminAudit?.reason ?? null,
+        req.adminAudit?.changeSummary ?? null,
+        _res.statusCode >= 400 ? 'failure' : 'success',
+        _res.statusCode,
+        Date.now() - startedAt,
+      ]
+    ).catch((error) => {
+      logger.warn('Failed to persist admin action log', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     });
   });
   next();

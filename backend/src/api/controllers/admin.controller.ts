@@ -70,7 +70,96 @@ interface UserReportRow extends UserRow {
   gross_margin_percent: string;
 }
 
+interface AdminActionLogRow {
+  id: string;
+  admin_telegram_id: string | null;
+  admin_role: string | null;
+  method: string;
+  path: string;
+  action_type: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  entity_label: string | null;
+  reason: string | null;
+  change_summary: string | null;
+  status: string;
+  status_code: number;
+  duration_ms: number | null;
+  created_at: Date;
+}
+
 export const adminController = {
+  /** GET /api/admin/audit-log?actionType=&entityType=&from=&to=&q=&limit= */
+  async getAuditLog(req: Request, res: Response): Promise<void> {
+    const actionType = typeof req.query.actionType === 'string' ? req.query.actionType.trim() : '';
+    const entityType = typeof req.query.entityType === 'string' ? req.query.entityType.trim() : '';
+    const from = typeof req.query.from === 'string' ? req.query.from.trim() : '';
+    const to = typeof req.query.to === 'string' ? req.query.to.trim() : '';
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const limit = Math.min(200, Math.max(10, parseInt(String(req.query.limit || '50'), 10) || 50));
+
+    const params: unknown[] = [];
+    const where: string[] = [];
+    if (actionType) {
+      params.push(actionType);
+      where.push(`action_type = $${params.length}`);
+    }
+    if (entityType) {
+      params.push(entityType);
+      where.push(`entity_type = $${params.length}`);
+    }
+    if (from) {
+      params.push(from);
+      where.push(`created_at >= $${params.length}::timestamptz`);
+    }
+    if (to) {
+      params.push(to);
+      where.push(`created_at <= $${params.length}::timestamptz`);
+    }
+    if (q) {
+      params.push(`%${q.replace(/%/g, '\\%')}%`);
+      where.push(`(
+        COALESCE(action_type, '') ILIKE $${params.length}
+        OR COALESCE(entity_type, '') ILIKE $${params.length}
+        OR COALESCE(entity_id, '') ILIKE $${params.length}
+        OR COALESCE(entity_label, '') ILIKE $${params.length}
+        OR COALESCE(reason, '') ILIKE $${params.length}
+        OR COALESCE(admin_telegram_id::text, '') ILIKE $${params.length}
+      )`);
+    }
+    params.push(limit);
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const result = await db.query<AdminActionLogRow>(
+      `SELECT id, admin_telegram_id::text, admin_role, method, path, action_type, entity_type, entity_id, entity_label, reason, change_summary, status, status_code, duration_ms, created_at
+       FROM admin_action_logs
+       ${whereSql}
+       ORDER BY created_at DESC
+       LIMIT $${params.length}`,
+      params
+    );
+    res.json(
+      buildSuccessResponse(
+        result.rows.map((row) => ({
+          id: row.id,
+          actorTelegramId: row.admin_telegram_id,
+          role: row.admin_role,
+          actionType: row.action_type,
+          entityType: row.entity_type,
+          entityId: row.entity_id,
+          entityLabel: row.entity_label,
+          reason: row.reason,
+          changeSummary: row.change_summary,
+          status: row.status,
+          statusCode: row.status_code,
+          durationMs: row.duration_ms,
+          method: row.method,
+          path: row.path,
+          createdAt: row.created_at.toISOString(),
+        }))
+      )
+    );
+  },
+
   /** GET /api/admin/attribution-health — read-only attribution diagnostics for production support. */
   async getAttributionHealth(req: Request, res: Response): Promise<void> {
     assertModuleEnabled('dashboard');

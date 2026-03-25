@@ -1,88 +1,13 @@
 import { useState, useEffect } from 'react';
-import { isAxiosError } from 'axios';
 import apiClient from '../../api/client';
 import { uploadAdminProductImage, ADMIN_CATALOG_TIMEOUT_MS } from '../../api/admin.api';
 import { resolveImageUrl } from '../../utils/image';
 import DangerActionModal from '../../components/DangerActionModal';
 import { useAdminPermissions } from '../../hooks/useAdminPermissions';
 import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
+import { emptyCompositionRow, getApiErrorMessage, prepareImageForUpload } from './catalog/catalog.helpers';
+import type { Category, CategoryDraft, Product, ProductDraft } from './catalog/catalog.types';
 import './admin.css';
-
-type Category = {
-  id: number;
-  name: string;
-  slug?: string;
-  parent_id?: number;
-  sort_order?: number;
-  is_active?: boolean;
-};
-type CategoryDraft = Partial<Category> & { product_ids?: number[] };
-
-type Product = {
-  id: number;
-  category_id?: number;
-  name: string;
-  description?: string;
-  price: number;
-  old_price?: number;
-  cost_price?: number;
-  images: string[];
-  composition?: Array<{ name: string; quantity: number }>;
-  stock_quantity?: number;
-  in_stock: boolean;
-  is_hit: boolean;
-  sort_order: number;
-  is_active: boolean;
-  category_name?: string;
-};
-type ProductDraft = Omit<Partial<Product>, 'category_id'> & { category_id?: number | '__new__' | 'all' };
-
-function getApiErrorMessage(error: unknown, fallback: string): string {
-  if (isAxiosError(error)) {
-    const msg = (error.response?.data as { error?: { message?: string } } | undefined)?.error?.message;
-    if (typeof msg === 'string' && msg.trim()) return msg;
-  }
-  if (error instanceof Error && error.message.trim()) return error.message;
-  return fallback;
-}
-
-async function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error ?? new Error('read-failed'));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function prepareImageForUpload(file: File): Promise<{ dataBase64: string; contentType: string }> {
-  const MAX_SIDE = 1200;
-  const jpegQuality = 0.76;
-  const dataUrl = await fileToDataUrl(file);
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Не удалось прочитать изображение. Попробуйте JPG/PNG/WEBP.'));
-    image.src = dataUrl;
-  });
-
-  const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
-  const width = Math.max(1, Math.round(img.width * scale));
-  const height = Math.max(1, Math.round(img.height * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Не удалось подготовить изображение.');
-  ctx.drawImage(img, 0, 0, width, height);
-  const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-  const encoded = canvas.toDataURL(outputType, outputType === 'image/jpeg' ? jpegQuality : undefined);
-  const dataBase64 = encoded.includes(',') ? encoded.split(',')[1] : '';
-  if (!dataBase64) throw new Error('Не удалось преобразовать изображение.');
-  return { dataBase64, contentType: outputType };
-}
-
-const emptyCompositionRow = { name: '', quantity: 1 };
 
 export default function AdminCatalog() {
   const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'order'>('products');
@@ -103,6 +28,8 @@ export default function AdminCatalog() {
   const [dangerState, setDangerState] = useState<{ type: 'category' | 'product'; id: number; label: string } | null>(null);
   const [dangerLoading, setDangerLoading] = useState(false);
   const [dangerError, setDangerError] = useState<string | null>(null);
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [productSaving, setProductSaving] = useState(false);
   const [compactView, setCompactView] = useState<boolean>(() => window.innerWidth <= 900);
   const { hasPermission } = useAdminPermissions();
   const canCreate = hasPermission(ADMIN_PERMISSIONS.CATALOG_CREATE);
@@ -182,12 +109,14 @@ export default function AdminCatalog() {
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (categorySaving) return;
     if (!editingCategory) return;
     if (!editingCategory.name?.trim()) {
       setError('Название категории обязательно');
       return;
     }
     try {
+      setCategorySaving(true);
       const payload = {
         name: editingCategory.name.trim(),
         is_active: editingCategory.is_active ?? true,
@@ -202,8 +131,11 @@ export default function AdminCatalog() {
       setEditingCategory(null);
       fetchCategories();
       fetchProducts();
+      setNotice('Категория сохранена. Действие зафиксировано в журнале.');
     } catch (e) {
       setError(getApiErrorMessage(e, 'Ошибка при сохранении категории'));
+    } finally {
+      setCategorySaving(false);
     }
   };
 
@@ -287,6 +219,7 @@ export default function AdminCatalog() {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (productSaving) return;
     if (!editingProduct) return;
     if (!editingProduct.name?.trim()) {
       setError('Название товара обязательно');
@@ -301,6 +234,7 @@ export default function AdminCatalog() {
       return;
     }
     try {
+      setProductSaving(true);
       let categoryId: number | null | undefined =
         editingProduct.category_id === 'all' ? null : typeof editingProduct.category_id === 'number' ? editingProduct.category_id : null;
       if (editingProduct.category_id === '__new__') {
@@ -337,8 +271,11 @@ export default function AdminCatalog() {
       setEditingProduct(null);
       setNewCategoryNameForProduct('');
       fetchProducts();
+      setNotice('Товар сохранен. Действие зафиксировано в журнале.');
     } catch (e) {
       setError(getApiErrorMessage(e, 'Ошибка при сохранении товара'));
+    } finally {
+      setProductSaving(false);
     }
   };
 
@@ -571,8 +508,8 @@ export default function AdminCatalog() {
                 Активна
               </label>
               <div style={{ display: 'flex', gap: '10px' }}>
-                <button type="submit" className="admin-btn admin-btn-primary" disabled={editingCategory?.id ? !canUpdate : !canCreate}>Сохранить</button>
-                <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setEditingCategory(null)}>Отмена</button>
+                <button type="submit" className="admin-btn admin-btn-primary" disabled={categorySaving || (editingCategory?.id ? !canUpdate : !canCreate)}>{categorySaving ? 'Сохранение...' : 'Сохранить'}</button>
+                <button type="button" className="admin-btn admin-btn-secondary" disabled={categorySaving} onClick={() => setEditingCategory(null)}>Отмена</button>
               </div>
             </form>
           )}
@@ -1069,8 +1006,8 @@ export default function AdminCatalog() {
                 </label>
               </div>
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                <button type="submit" className="admin-btn admin-btn-primary" disabled={editingProduct?.id ? !canUpdate : !canCreate}>Сохранить</button>
-                <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setEditingProduct(null)}>Отмена</button>
+                <button type="submit" className="admin-btn admin-btn-primary" disabled={productSaving || uploadingImage || (editingProduct?.id ? !canUpdate : !canCreate)}>{productSaving ? 'Сохранение...' : 'Сохранить'}</button>
+                <button type="button" className="admin-btn admin-btn-secondary" disabled={productSaving || uploadingImage} onClick={() => setEditingProduct(null)}>Отмена</button>
               </div>
             </form>
           )}

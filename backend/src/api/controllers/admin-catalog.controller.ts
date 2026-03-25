@@ -56,7 +56,7 @@ export const adminCatalogController = {
   },
 
   async createCategory(req: Request, res: Response): Promise<void> {
-    req.adminAudit = { action: 'admin.catalog.category.create', targetEntityType: 'category' };
+    req.adminAudit = { action: 'admin.catalog.category.create', targetEntityType: 'category', targetEntityLabel: String(req.body?.name || '') };
     const { name, slug, parent_id, sort_order, is_active, product_ids, product_order_ids } = req.body;
     if (!name) throw new ValidationError('Name is required');
     const categorySlug = await getUniqueCategorySlug(String(name), typeof slug === 'string' ? slug : undefined);
@@ -90,7 +90,7 @@ export const adminCatalogController = {
   },
 
   async updateCategory(req: Request, res: Response): Promise<void> {
-    req.adminAudit = { action: 'admin.catalog.category.update', targetEntityType: 'category', targetEntityId: req.params.id };
+    req.adminAudit = { action: 'admin.catalog.category.update', targetEntityType: 'category', targetEntityId: req.params.id, targetEntityLabel: typeof req.body?.name === 'string' ? req.body.name : undefined };
     const id = parseInt(req.params.id, 10);
     const { name, slug, parent_id, sort_order, is_active, product_ids, product_order_ids } = req.body;
     let nextSlug: string | undefined;
@@ -196,7 +196,7 @@ export const adminCatalogController = {
   },
 
   async createProduct(req: Request, res: Response): Promise<void> {
-    req.adminAudit = { action: 'admin.catalog.product.create', targetEntityType: 'product' };
+    req.adminAudit = { action: 'admin.catalog.product.create', targetEntityType: 'product', targetEntityLabel: String(req.body?.name || '') };
     const { category_id, name, description, price, old_price, cost_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
     if (!name || price == null) throw new ValidationError('Name and price are required');
     if (!Array.isArray(images) || images.length === 0) throw new ValidationError('At least one image is required');
@@ -228,7 +228,7 @@ export const adminCatalogController = {
   },
 
   async updateProduct(req: Request, res: Response): Promise<void> {
-    req.adminAudit = { action: 'admin.catalog.product.update', targetEntityType: 'product', targetEntityId: req.params.id };
+    req.adminAudit = { action: 'admin.catalog.product.update', targetEntityType: 'product', targetEntityId: req.params.id, targetEntityLabel: typeof req.body?.name === 'string' ? req.body.name : undefined };
     const id = parseInt(req.params.id, 10);
     const { category_id, name, description, price, old_price, cost_price, images, in_stock, is_hit, sort_order, is_active, composition, stock_quantity } = req.body;
     const hasCostPrice = cost_price !== undefined;
