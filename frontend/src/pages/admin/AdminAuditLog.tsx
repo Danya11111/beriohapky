@@ -32,6 +32,7 @@ export default function AdminAuditLog() {
   const [entries, setEntries] = useState<AdminAuditLogEntry[]>([]);
   const [nextBeforeId, setNextBeforeId] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const actionOptions = useMemo(
     () => [
@@ -65,7 +66,7 @@ export default function AdminAuditLog() {
         from: filters.from ? new Date(filters.from).toISOString() : undefined,
         to: filters.to ? new Date(filters.to).toISOString() : undefined,
         q: filters.q || undefined,
-        limit: 100,
+        limit: 50,
       });
       setEntries(data.data);
       setHasMore(Boolean(data.pagination?.hasMore));
@@ -80,8 +81,8 @@ export default function AdminAuditLog() {
     }
   };
   const loadMore = async () => {
-    if (!nextBeforeId || loading) return;
-    setLoading(true);
+    if (!nextBeforeId || loadingMore) return;
+    setLoadingMore(true);
     try {
       const data = await getAdminAuditLog({
         actionType: filters.actionType || undefined,
@@ -89,14 +90,14 @@ export default function AdminAuditLog() {
         from: filters.from ? new Date(filters.from).toISOString() : undefined,
         to: filters.to ? new Date(filters.to).toISOString() : undefined,
         q: filters.q || undefined,
-        limit: 100,
+        limit: 50,
         beforeId: nextBeforeId,
       });
       setEntries((prev) => [...prev, ...data.data]);
       setHasMore(Boolean(data.pagination?.hasMore));
       setNextBeforeId(data.pagination?.nextBeforeId ?? null);
     } finally {
-      setLoading(false);
+      setLoadingMore(false);
     }
   };
   const groupedByDate = useMemo(() => {
@@ -108,9 +109,10 @@ export default function AdminAuditLog() {
     return Array.from(map.entries());
   }, [entries]);
   const resolveEntityLink = (entry: AdminAuditLogEntry): string | null => {
-    if (entry.entityType === 'category' || entry.entityType === 'product') return '/admin/catalog';
-    if (entry.entityType === 'promocode') return '/admin/promocodes';
-    if (entry.entityType === 'users' || entry.entityType === 'user') return '/admin/users';
+    if (entry.entityType === 'category' && entry.entityId) return `/admin/catalog?tab=categories&categoryId=${encodeURIComponent(entry.entityId)}`;
+    if (entry.entityType === 'product' && entry.entityId) return `/admin/catalog?tab=products&productId=${encodeURIComponent(entry.entityId)}`;
+    if (entry.entityType === 'promocode' && entry.entityId) return `/admin/promocodes?promocodeId=${encodeURIComponent(entry.entityId)}`;
+    if ((entry.entityType === 'users' || entry.entityType === 'user') && entry.entityId) return `/admin/users?userId=${encodeURIComponent(entry.entityId)}`;
     return null;
   };
   useEffect(() => {
@@ -208,8 +210,8 @@ export default function AdminAuditLog() {
               </div>
             ))}
             {hasMore && (
-              <button type="button" className="admin-btn admin-btn-secondary" disabled={loading} onClick={loadMore}>
-                {loading ? 'Загрузка...' : 'Загрузить еще'}
+              <button type="button" className="admin-btn admin-btn-secondary" disabled={loadingMore} onClick={loadMore}>
+                {loadingMore ? 'Загрузка...' : 'Загрузить еще'}
               </button>
             )}
           </div>

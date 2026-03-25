@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import apiClient from '../../api/client';
 import { uploadAdminProductImage, ADMIN_CATALOG_TIMEOUT_MS } from '../../api/admin.api';
 import { resolveImageUrl } from '../../utils/image';
@@ -8,9 +9,11 @@ import { ADMIN_PERMISSIONS } from '../../config/admin-permissions';
 import { emptyCompositionRow, getApiErrorMessage, prepareImageForUpload } from './catalog/catalog.helpers';
 import type { Category, CategoryDraft, Product, ProductDraft } from './catalog/catalog.types';
 import { CategoriesList, ProductsList } from './catalog/CatalogLists';
+import CatalogReorderSection from './catalog/CatalogReorderSection';
 import './admin.css';
 
 export default function AdminCatalog() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'order'>('products');
   
   const [categories, setCategories] = useState<Category[]>([]);
@@ -44,6 +47,9 @@ export default function AdminCatalog() {
   const [orderProductRows, setOrderProductRows] = useState<Array<{ id: number; name: string; sort_order: number; images: string[] }>>([]);
   const [orderSaving, setOrderSaving] = useState(false);
   const ORDER_ALL = -1;
+  const deepLinkTab = searchParams.get('tab');
+  const deepLinkCategoryId = searchParams.get('categoryId');
+  const deepLinkProductId = searchParams.get('productId');
 
   useEffect(() => {
     const onResize = () => setCompactView(window.innerWidth <= 900);
@@ -55,6 +61,32 @@ export default function AdminCatalog() {
     fetchCategories();
     fetchProducts();
   }, [activeTab]);
+  useEffect(() => {
+    if (deepLinkTab === 'categories' || deepLinkTab === 'products' || deepLinkTab === 'order') {
+      setActiveTab(deepLinkTab);
+    }
+  }, [deepLinkTab]);
+  useEffect(() => {
+    const categoryId = Number(deepLinkCategoryId);
+    if (!Number.isInteger(categoryId) || categoryId <= 0 || categories.length === 0) return;
+    const found = categories.find((c) => c.id === categoryId);
+    if (!found) return;
+    setActiveTab('categories');
+    setEditingCategory({
+      ...found,
+      product_ids: products.filter((p) => p.category_id === found.id).map((p) => p.id),
+    });
+    setCategoryProductSearch('');
+    setShowOnlyUncategorized(false);
+  }, [deepLinkCategoryId, categories, products]);
+  useEffect(() => {
+    const productId = Number(deepLinkProductId);
+    if (!Number.isInteger(productId) || productId <= 0 || products.length === 0) return;
+    const found = products.find((p) => p.id === productId);
+    if (!found) return;
+    setActiveTab('products');
+    setEditingProduct(found);
+  }, [deepLinkProductId, products]);
 
   // Sync order rows when data or selection changes. Initial order: sort_order, then id.
   useEffect(() => {
@@ -144,6 +176,17 @@ export default function AdminCatalog() {
     const category = categories.find((c) => c.id === id);
     setDangerError(null);
     setDangerState({ type: 'category', id, label: category?.name ?? `ID ${id}` });
+  };
+  const openCategoryEditor = (draft: CategoryDraft) => {
+    setEditingCategory(draft);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', 'categories');
+      if (draft.id) next.set('categoryId', String(draft.id));
+      else next.delete('categoryId');
+      next.delete('productId');
+      return next;
+    });
   };
 
   const handleSaveCategoryOrder = async () => {
@@ -298,6 +341,17 @@ export default function AdminCatalog() {
     setDangerError(null);
     setDangerState({ type: 'product', id, label: product?.name ?? `ID ${id}` });
   };
+  const openProductEditor = (draft: ProductDraft) => {
+    setEditingProduct(draft);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', 'products');
+      if (draft.id) next.set('productId', String(draft.id));
+      else next.delete('productId');
+      next.delete('categoryId');
+      return next;
+    });
+  };
 
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -338,19 +392,40 @@ export default function AdminCatalog() {
       <div className="admin-tabs">
         <button 
           className={`admin-btn ${activeTab === 'products' ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
-          onClick={() => setActiveTab('products')}
+          onClick={() => {
+            setActiveTab('products');
+            setSearchParams((prev) => {
+              const next = new URLSearchParams(prev);
+              next.set('tab', 'products');
+              return next;
+            });
+          }}
         >
           Товары
         </button>
         <button 
           className={`admin-btn ${activeTab === 'categories' ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
-          onClick={() => setActiveTab('categories')}
+          onClick={() => {
+            setActiveTab('categories');
+            setSearchParams((prev) => {
+              const next = new URLSearchParams(prev);
+              next.set('tab', 'categories');
+              return next;
+            });
+          }}
         >
           Категории
         </button>
         <button 
           className={`admin-btn ${activeTab === 'order' ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
-          onClick={() => setActiveTab('order')}
+          onClick={() => {
+            setActiveTab('order');
+            setSearchParams((prev) => {
+              const next = new URLSearchParams(prev);
+              next.set('tab', 'order');
+              return next;
+            });
+          }}
         >
           Порядок
         </button>
@@ -369,6 +444,13 @@ export default function AdminCatalog() {
               disabled={!canCreate}
               onClick={() => {
                 setEditingCategory({ is_active: true, product_ids: [] });
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  next.set('tab', 'categories');
+                  next.delete('categoryId');
+                  next.delete('productId');
+                  return next;
+                });
                 setCategoryProductSearch('');
                 setShowOnlyUncategorized(false);
               }}
@@ -523,7 +605,14 @@ export default function AdminCatalog() {
               </label>
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button type="submit" className="admin-btn admin-btn-primary" disabled={categorySaving || (editingCategory?.id ? !canUpdate : !canCreate)}>{categorySaving ? 'Сохранение...' : 'Сохранить'}</button>
-                <button type="button" className="admin-btn admin-btn-secondary" disabled={categorySaving} onClick={() => setEditingCategory(null)}>Отмена</button>
+                <button type="button" className="admin-btn admin-btn-secondary" disabled={categorySaving} onClick={() => {
+                  setEditingCategory(null);
+                  setSearchParams((prev) => {
+                    const next = new URLSearchParams(prev);
+                    next.delete('categoryId');
+                    return next;
+                  });
+                }}>Отмена</button>
               </div>
             </form>
           )}
@@ -535,7 +624,7 @@ export default function AdminCatalog() {
             canDelete={canDelete}
             onDelete={handleDeleteCategory}
             onEdit={(category) => {
-              setEditingCategory(category);
+              openCategoryEditor(category);
               setCategoryProductSearch('');
               setShowOnlyUncategorized(false);
             }}
@@ -544,167 +633,23 @@ export default function AdminCatalog() {
       )}
 
       {activeTab === 'order' && (
-        <div className="admin-order-tab">
-          <div className="admin-card" style={{ marginBottom: 20 }}>
-            <h2 className="admin-card-title">Порядок категорий</h2>
-            <p className="admin-order-hint">
-              Порядок категорий: число или стрелки ↑↓. При сдвиге товары ниже спускаются.
-            </p>
-            <div className="admin-order-list">
-              {orderCategoryRows.map((row, idx) => (
-                <div key={row.id} className="admin-order-row admin-order-row-compact">
-                  <span className="admin-order-name">{row.name}</span>
-                  <label className="admin-order-input-wrap">
-                    <span className="admin-order-label">№</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={orderCategoryRows.length - 1}
-                      className="admin-input admin-order-input admin-order-input-sm"
-                      value={row.sort_order}
-                      onChange={(e) => {
-                        const v = parseInt(e.target.value, 10);
-                        if (Number.isFinite(v)) setOrderCategoryRowPosition(row.id, v);
-                      }}
-                    />
-                  </label>
-                  <div className="admin-order-arrows">
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-secondary admin-btn-sm admin-order-arrow"
-                      disabled={idx === 0}
-                      onClick={() => setOrderCategoryRows((prev) => moveOrderRow(prev, idx, 'up'))}
-                      title="Выше"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="admin-btn admin-btn-secondary admin-btn-sm admin-order-arrow"
-                      disabled={idx === orderCategoryRows.length - 1}
-                      onClick={() => setOrderCategoryRows((prev) => moveOrderRow(prev, idx, 'down'))}
-                      title="Ниже"
-                    >
-                      ↓
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="admin-btn admin-btn-primary"
-              onClick={handleSaveCategoryOrder}
-              disabled={!canReorder || orderSaving || orderCategoryRows.length === 0}
-            >
-              {orderSaving ? 'Сохранение…' : 'Сохранить порядок категорий'}
-            </button>
-            <button type="button" className="admin-btn admin-btn-secondary" onClick={resetOrderDrafts} disabled={orderSaving}>
-              Сбросить черновик
-            </button>
-          </div>
-
-          <div className="admin-card">
-            <h2 className="admin-card-title">Порядок товаров в категории</h2>
-            <p className="admin-order-hint">
-              Выберите категорию. Порядок: число или стрелки ↑↓. При сдвиге остальные опускаются.
-            </p>
-            <div className="admin-order-category-btns">
-              <button
-                type="button"
-                className={`admin-btn ${orderSelectedCategoryId === ORDER_ALL ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
-                onClick={() => setOrderSelectedCategoryId(orderSelectedCategoryId === ORDER_ALL ? null : ORDER_ALL)}
-              >
-                Все товары
-              </button>
-              <button
-                type="button"
-                className={`admin-btn ${orderSelectedCategoryId === 0 ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
-                onClick={() => setOrderSelectedCategoryId(orderSelectedCategoryId === 0 ? null : 0)}
-              >
-                Без категории
-              </button>
-              {categories.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`admin-btn ${orderSelectedCategoryId === c.id ? 'admin-btn-primary' : 'admin-btn-secondary'}`}
-                  onClick={() => setOrderSelectedCategoryId(orderSelectedCategoryId === c.id ? null : c.id)}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-            {orderSelectedCategoryId !== null && (
-              <>
-                <div className="admin-order-list admin-order-products">
-                  {orderProductRows.map((row, idx) => (
-                    <div key={row.id} className="admin-order-row admin-order-product-row">
-                      <div className="admin-order-product-thumb">
-                        {row.images?.[0] ? (
-                          <img src={resolveImageUrl(row.images[0])} alt="" />
-                        ) : (
-                          <div className="admin-order-product-thumb-placeholder" />
-                        )}
-                      </div>
-                      <div className="admin-order-product-info">
-                        <span className="admin-order-product-name">{row.name}</span>
-                      </div>
-                      <label className="admin-order-input-wrap">
-                        <span className="admin-order-label">№</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={orderProductRows.length - 1}
-                          className="admin-input admin-order-input admin-order-input-sm"
-                          value={row.sort_order}
-                          onChange={(e) => {
-                            const v = parseInt(e.target.value, 10);
-                            if (Number.isFinite(v)) setOrderProductRowPosition(row.id, v);
-                          }}
-                        />
-                      </label>
-                      <div className="admin-order-arrows">
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-secondary admin-btn-sm admin-order-arrow"
-                          disabled={idx === 0}
-                          onClick={() => setOrderProductRows((prev) => moveOrderRow(prev, idx, 'up'))}
-                          title="Выше"
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-secondary admin-btn-sm admin-order-arrow"
-                          disabled={idx === orderProductRows.length - 1}
-                          onClick={() => setOrderProductRows((prev) => moveOrderRow(prev, idx, 'down'))}
-                          title="Ниже"
-                        >
-                          ↓
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="admin-btn admin-btn-primary"
-                  onClick={handleSaveProductOrder}
-                  disabled={!canReorder || orderSaving || orderProductRows.length === 0}
-                >
-                  {orderSaving ? 'Сохранение…' : 'Сохранить порядок товаров'}
-                </button>
-                <button type="button" className="admin-btn admin-btn-secondary" onClick={resetOrderDrafts} disabled={orderSaving}>
-                  Сбросить черновик
-                </button>
-              </>
-            )}
-            {orderSelectedCategoryId !== null && orderProductRows.length === 0 && (
-              <p className="admin-order-hint">В этой категории нет товаров</p>
-            )}
-          </div>
-        </div>
+        <CatalogReorderSection
+          orderCategoryRows={orderCategoryRows}
+          orderProductRows={orderProductRows}
+          orderSelectedCategoryId={orderSelectedCategoryId}
+          categories={categories}
+          orderSaving={orderSaving}
+          canReorder={canReorder}
+          orderAllValue={ORDER_ALL}
+          onSelectCategory={setOrderSelectedCategoryId}
+          onSetCategoryPos={setOrderCategoryRowPosition}
+          onSetProductPos={setOrderProductRowPosition}
+          onMoveCategory={(idx, direction) => setOrderCategoryRows((prev) => moveOrderRow(prev, idx, direction))}
+          onMoveProduct={(idx, direction) => setOrderProductRows((prev) => moveOrderRow(prev, idx, direction))}
+          onSaveCategoryOrder={handleSaveCategoryOrder}
+          onSaveProductOrder={handleSaveProductOrder}
+          onResetDrafts={resetOrderDrafts}
+        />
       )}
 
       {activeTab === 'products' && (
@@ -715,7 +660,7 @@ export default function AdminCatalog() {
               className="admin-btn admin-btn-primary"
               disabled={!canCreate}
               onClick={() => {
-                setEditingProduct({ is_active: true, in_stock: true, is_hit: false, images: [], composition: [{ ...emptyCompositionRow }], stock_quantity: undefined });
+                openProductEditor({ is_active: true, in_stock: true, is_hit: false, images: [], composition: [{ ...emptyCompositionRow }], stock_quantity: undefined });
                 setNewCategoryNameForProduct('');
               }}
             >
@@ -966,7 +911,14 @@ export default function AdminCatalog() {
               </div>
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                 <button type="submit" className="admin-btn admin-btn-primary" disabled={productSaving || uploadingImage || (editingProduct?.id ? !canUpdate : !canCreate)}>{productSaving ? 'Сохранение...' : 'Сохранить'}</button>
-                <button type="button" className="admin-btn admin-btn-secondary" disabled={productSaving || uploadingImage} onClick={() => setEditingProduct(null)}>Отмена</button>
+                <button type="button" className="admin-btn admin-btn-secondary" disabled={productSaving || uploadingImage} onClick={() => {
+                  setEditingProduct(null);
+                  setSearchParams((prev) => {
+                    const next = new URLSearchParams(prev);
+                    next.delete('productId');
+                    return next;
+                  });
+                }}>Отмена</button>
               </div>
             </form>
           )}
@@ -977,7 +929,7 @@ export default function AdminCatalog() {
             loading={loading}
             canUpdate={canUpdate}
             canDelete={canDelete}
-            onEdit={(product) => setEditingProduct(product)}
+            onEdit={(product) => openProductEditor(product)}
             onDelete={handleDeleteProduct}
           />
         </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAdminUsers, AdminUsersSortBy } from '../../hooks/useAdminUsers';
 import { getAdminUserDetails, type AdminUserDetails } from '../../api/admin.api';
 import './admin.css';
@@ -51,6 +52,9 @@ function UserDetailsPanel({
               <div>Оплачено: {user.paidTotalSum.toLocaleString('ru-RU')} ₽</div>
               <div>Бонусы: {user.bonusBalance.toLocaleString('ru-RU')}</div>
               <div>Последний заказ: {user.lastOrderAt ? new Date(user.lastOrderAt).toLocaleString('ru-RU') : '—'}</div>
+              <Link className="admin-link" to={`/admin/audit?q=${encodeURIComponent(user.telegramId)}`}>
+                Поиск в журнале по Telegram ID
+              </Link>
             </div>
             <div className="admin-card">
               <div style={{ fontWeight: 700, marginBottom: 6 }}>Последние заказы</div>
@@ -93,6 +97,7 @@ function TableSkeleton() {
 }
 
 export default function AdminUsers() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
     users,
     pagination,
@@ -117,6 +122,7 @@ export default function AdminUsers() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [details, setDetails] = useState<AdminUserDetails | null>(null);
+  const deepLinkedUserId = searchParams.get('userId');
   useEffect(() => {
     const onResize = () => setCompactView(window.innerWidth <= 900);
     window.addEventListener('resize', onResize);
@@ -133,6 +139,11 @@ export default function AdminUsers() {
   const openDetails = async (id: number) => {
     setDetailsOpen(true);
     setDetailsLoading(true);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('userId', String(id));
+      return next;
+    });
     try {
       const data = await getAdminUserDetails(id);
       setDetails(data);
@@ -142,6 +153,13 @@ export default function AdminUsers() {
       setDetailsLoading(false);
     }
   };
+  useEffect(() => {
+    const id = Number(deepLinkedUserId);
+    if (!deepLinkedUserId || !Number.isInteger(id) || id <= 0) return;
+    if (details?.id === id && detailsOpen) return;
+    void openDetails(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkedUserId]);
 
   return (
     <div className="admin-page">
@@ -284,7 +302,14 @@ export default function AdminUsers() {
         open={detailsOpen}
         user={details}
         loading={detailsLoading}
-        onClose={() => setDetailsOpen(false)}
+        onClose={() => {
+          setDetailsOpen(false);
+          setSearchParams((prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete('userId');
+            return next;
+          });
+        }}
       />
     </div>
   );

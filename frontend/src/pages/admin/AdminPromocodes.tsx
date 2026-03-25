@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   createAdminPromocode,
   deleteAdminPromocode,
@@ -44,6 +45,7 @@ function toDatetimeLocal(iso: string | null): string {
 }
 
 export default function AdminPromocodes() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +84,13 @@ export default function AdminPromocodes() {
   useEffect(() => {
     void load();
   }, []);
+  useEffect(() => {
+    const id = Number(searchParams.get('promocodeId'));
+    if (!Number.isInteger(id) || id <= 0 || rows.length === 0) return;
+    const target = rows.find((row) => row.id === id);
+    if (target) startEdit(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, searchParams]);
 
   const title = useMemo(
     () => (editing ? `Редактирование: ${editing.code}` : 'Создать промокод'),
@@ -91,6 +100,11 @@ export default function AdminPromocodes() {
   const resetForm = () => {
     setEditing(null);
     setDraft(emptyDraft);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('promocodeId');
+      return next;
+    });
   };
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -137,6 +151,11 @@ export default function AdminPromocodes() {
 
   const startEdit = (row: AdminPromocode) => {
     setEditing(row);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('promocodeId', String(row.id));
+      return next;
+    });
     setDraft({
       code: row.code,
       description: row.description || '',

@@ -108,7 +108,7 @@ export const adminController = {
     const to = typeof req.query.to === 'string' ? req.query.to.trim() : '';
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const beforeId = typeof req.query.beforeId === 'string' ? req.query.beforeId.trim() : '';
-    const limit = Math.min(200, Math.max(10, parseInt(String(req.query.limit || '50'), 10) || 50));
+    const limit = Math.min(100, Math.max(10, parseInt(String(req.query.limit || '50'), 10) || 50));
 
     const params: unknown[] = [];
     const where: string[] = [];
@@ -149,7 +149,7 @@ export const adminController = {
       `SELECT id, admin_telegram_id::text, admin_role, method, path, action_type, entity_type, entity_id, entity_label, reason, change_summary, status, status_code, duration_ms, created_at
        FROM admin_action_logs
        ${whereSql}
-       ORDER BY created_at DESC
+       ORDER BY id DESC
        LIMIT $${params.length}`,
       params
     );
