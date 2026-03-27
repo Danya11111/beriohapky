@@ -366,6 +366,44 @@ export const adminCatalogController = {
     res.json(buildSuccessResponse(result.rows[0]));
   },
 
+  async updateProductStatus(req: Request, res: Response): Promise<void> {
+    req.adminAudit = { action: 'admin.catalog.product.update', targetEntityType: 'product', targetEntityId: req.params.id };
+    const id = parseInt(req.params.id, 10);
+    const { is_active, in_stock } = req.body as { is_active?: boolean; in_stock?: boolean };
+    const beforeResult = await db.query<{ is_active: boolean; in_stock: boolean; name: string }>(
+      `SELECT is_active, in_stock, name FROM products WHERE id = $1`,
+      [id]
+    );
+    if (beforeResult.rowCount === 0) {
+      throw new NotFoundError('Product not found');
+    }
+
+    const result = await db.query(
+      `UPDATE products
+       SET is_active = COALESCE($1, is_active),
+           in_stock = COALESCE($2, in_stock),
+           updated_at = NOW()
+       WHERE id = $3
+       RETURNING *`,
+      [is_active, in_stock, id]
+    );
+
+    const afterResult = await db.query<{ is_active: boolean; in_stock: boolean; name: string }>(
+      `SELECT is_active, in_stock, name FROM products WHERE id = $1`,
+      [id]
+    );
+    req.adminAudit = {
+      ...req.adminAudit,
+      targetEntityLabel: afterResult.rows[0]?.name,
+      changeSummary:
+        beforeResult.rows[0] && afterResult.rows[0]
+          ? summarizeChanges(beforeResult.rows[0], afterResult.rows[0], ['is_active', 'in_stock'])
+          : undefined,
+    };
+
+    res.json(buildSuccessResponse(result.rows[0]));
+  },
+
   async deleteProduct(req: Request, res: Response): Promise<void> {
     req.adminAudit = { action: 'admin.catalog.product.delete', targetEntityType: 'product', targetEntityId: req.params.id, reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined };
     const id = parseInt(req.params.id, 10);

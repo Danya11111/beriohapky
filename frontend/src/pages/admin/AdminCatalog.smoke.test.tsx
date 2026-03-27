@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminCatalog from './AdminCatalog';
 
 const mockApiGet = vi.fn();
+const mockApiPatch = vi.fn();
 
 vi.mock('../../hooks/useAdminPermissions', () => ({
   useAdminPermissions: () => ({
@@ -16,6 +17,7 @@ vi.mock('../../api/client', () => ({
     get: (...args: unknown[]) => mockApiGet(...args),
     post: vi.fn(),
     put: vi.fn(),
+    patch: (...args: unknown[]) => mockApiPatch(...args),
     delete: vi.fn(),
   },
 }));
@@ -28,6 +30,16 @@ vi.mock('../../api/admin.api', () => ({
 describe('AdminCatalog smoke', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockApiPatch.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          id: 10,
+          is_active: false,
+          in_stock: true,
+        },
+      },
+    });
     mockApiGet.mockImplementation(async (url: string) => {
       if (url.includes('/categories')) {
         return { data: { data: [{ id: 5, name: 'Букеты', sort_order: 0, is_active: true }] } };
@@ -72,6 +84,25 @@ describe('AdminCatalog smoke', () => {
     fireEvent.click(screen.getByTestId('admin-catalog-tab-order'));
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /Порядок категорий/i })).toBeInTheDocument();
+    });
+  });
+
+  it('updates active status from products list without validation errors', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/catalog?tab=products']}>
+        <AdminCatalog />
+      </MemoryRouter>
+    );
+
+    const activeToggle = await screen.findByRole('checkbox', { name: 'Активен' });
+    fireEvent.click(activeToggle);
+
+    await waitFor(() => {
+      expect(mockApiPatch).toHaveBeenCalledWith(
+        '/api/admin/catalog/products/10/status',
+        { is_active: false },
+        expect.objectContaining({ timeout: 90000 })
+      );
     });
   });
 });

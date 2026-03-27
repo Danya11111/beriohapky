@@ -77,6 +77,11 @@ export const adminProductUpdateSchema = Joi.object({
   stock_quantity: nonNegativeInt.allow(null).optional(),
 }).min(1);
 
+export const adminProductStatusUpdateSchema = Joi.object({
+  is_active: Joi.boolean().optional(),
+  in_stock: Joi.boolean().optional(),
+}).min(1);
+
 export const adminUploadProductImageSchema = Joi.object({
   fileName: Joi.string().trim().min(1).max(255).required(),
   contentType: Joi.string().valid('image/jpeg', 'image/png', 'image/webp').required(),

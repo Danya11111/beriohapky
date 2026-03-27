@@ -9,6 +9,7 @@ import {
   adminCategoryUpdateSchema,
   adminDeleteWithReasonSchema,
   adminProductCreateSchema,
+  adminProductStatusUpdateSchema,
   adminProductUpdateSchema,
   adminReorderSchema,
   adminUploadProductImageSchema,
@@ -28,6 +29,7 @@ router.get('/products', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_VIEW), 
 router.post('/products', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_CREATE), validateRequest(adminProductCreateSchema), asyncHandler(adminCatalogController.createProduct.bind(adminCatalogController)));
 router.put('/products/reorder', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_REORDER), validateRequest(adminReorderSchema), asyncHandler(adminCatalogController.reorderProducts.bind(adminCatalogController)));
 router.put('/products/:id', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_UPDATE), validateRequest(adminProductUpdateSchema), asyncHandler(adminCatalogController.updateProduct.bind(adminCatalogController)));
+router.patch('/products/:id/status', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_UPDATE), validateRequest(adminProductStatusUpdateSchema), asyncHandler(adminCatalogController.updateProductStatus.bind(adminCatalogController)));
 router.delete('/products/:id', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_DELETE), validateRequest(adminDeleteWithReasonSchema), asyncHandler(adminCatalogController.deleteProduct.bind(adminCatalogController)));
 router.post('/products/upload-image', requireAdminPermission(ADMIN_PERMISSIONS.CATALOG_UPDATE), validateRequest(adminUploadProductImageSchema), asyncHandler(adminCatalogController.uploadProductImage.bind(adminCatalogController)));
 

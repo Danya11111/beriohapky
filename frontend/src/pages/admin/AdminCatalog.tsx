@@ -35,6 +35,7 @@ export default function AdminCatalog() {
   const [dangerError, setDangerError] = useState<string | null>(null);
   const [categorySaving, setCategorySaving] = useState(false);
   const [productSaving, setProductSaving] = useState(false);
+  const [statusUpdatingIds, setStatusUpdatingIds] = useState<number[]>([]);
   const [compactView, setCompactView] = useState<boolean>(() => window.innerWidth <= 900);
   const { hasPermission } = useAdminPermissions();
   const canCreate = hasPermission(ADMIN_PERMISSIONS.CATALOG_CREATE);
@@ -352,6 +353,33 @@ export default function AdminCatalog() {
     });
   };
 
+  const patchProductStatus = async (
+    product: Product,
+    patch: Partial<Pick<Product, 'is_active' | 'in_stock'>>
+  ) => {
+    if (statusUpdatingIds.includes(product.id)) return;
+    const previous = { is_active: product.is_active, in_stock: product.in_stock };
+    setStatusUpdatingIds((prev) => [...prev, product.id]);
+    setProducts((prev) => prev.map((item) => (item.id === product.id ? { ...item, ...patch } : item)));
+    try {
+      const res = await apiClient.patch<{ success: true; data: Product }>(
+        `/api/admin/catalog/products/${product.id}/status`,
+        patch,
+        { timeout: ADMIN_CATALOG_TIMEOUT_MS }
+      );
+      const nextData = res.data?.data;
+      if (nextData) {
+        setProducts((prev) => prev.map((item) => (item.id === product.id ? { ...item, ...nextData } : item)));
+      }
+      setNotice('Статус товара обновлен.');
+    } catch (e) {
+      setProducts((prev) => prev.map((item) => (item.id === product.id ? { ...item, ...previous } : item)));
+      setError(getApiErrorMessage(e, 'Не удалось обновить статус товара'));
+    } finally {
+      setStatusUpdatingIds((prev) => prev.filter((id) => id !== product.id));
+    }
+  };
+
   const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0 || !editingProduct) return;
@@ -568,6 +596,13 @@ export default function AdminCatalog() {
             loading={loading}
             canUpdate={canUpdate}
             canDelete={canDelete}
+            isStatusUpdating={(productId) => statusUpdatingIds.includes(productId)}
+            onToggleActive={(product, nextValue) => {
+              void patchProductStatus(product, { is_active: nextValue });
+            }}
+            onToggleInStock={(product, nextValue) => {
+              void patchProductStatus(product, { in_stock: nextValue });
+            }}
             onEdit={(product) => openProductEditor(product)}
             onDelete={handleDeleteProduct}
           />
