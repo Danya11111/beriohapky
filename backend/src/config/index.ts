@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { resolveTelegramBotApiProxyUrl } from '../lib/telegram-bot-api-transport';
 import { customerData } from './customer-data';
 
 dotenv.config({ path: process.env.ENV_FILE || undefined });
@@ -54,6 +55,10 @@ export const config = {
   // Telegram Bot
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN || '',
+    /** Outbound proxy for `api.telegram.org` (SOCKS / HTTP(S)). Read at access time so tests can override env. */
+    get botApiProxyUrl(): string | undefined {
+      return resolveTelegramBotApiProxyUrl();
+    },
     get webappUrl(): string {
       const rawWebappUrl = normalizeUrl(process.env.WEBAPP_URL);
       const apiUrl = normalizeUrl(process.env.API_URL);

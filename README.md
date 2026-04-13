@@ -52,6 +52,7 @@ Telegram-бот с мини-приложением для автоматизац
 
    Отредактируйте `env.txt` и укажите:
    - `TELEGRAM_BOT_TOKEN` - токен вашего Telegram бота (получите от @BotFather)
+   - (опционально) `TELEGRAM_BOT_API_PROXY` или `TELEGRAM_PROXY_URL` — исходящий прокси до `api.telegram.org` (например `socks5h://host:1080`, `http://host:3128`). При старте backend пишет в лог режим транспорта (`[Startup] Telegram Bot API HTTP path`).
    - `WEBAPP_URL` - URL вашего Mini App (для production используйте реальный домен)
    - `API_URL` - URL вашего API (для production используйте реальный домен)
    - `DB_PASSWORD` - надежный пароль для базы данных

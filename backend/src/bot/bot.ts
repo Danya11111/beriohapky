@@ -1,5 +1,9 @@
 import { Telegraf, Context } from 'telegraf';
 import { config } from '../config';
+import {
+  buildTelegrafTelegramOptions,
+  logTelegramBotApiTransportOnce,
+} from '../lib/telegram-bot-api-transport';
 import { logger } from '../utils/logger';
 import { setupCommands } from './commands';
 import { setupHandlers } from './handlers';
@@ -38,7 +42,10 @@ export function initBot(): Telegraf {
     return bot;
   }
 
-  bot = new Telegraf(config.telegram.botToken);
+  const proxyUrl = config.telegram.botApiProxyUrl;
+  logTelegramBotApiTransportOnce(logger, proxyUrl);
+  const telegrafOptions = buildTelegrafTelegramOptions(proxyUrl);
+  bot = new Telegraf(config.telegram.botToken, telegrafOptions);
 
   // Обработка ошибок
   bot.catch((err, ctx) => {
