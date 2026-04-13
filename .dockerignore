@@ -1,0 +1,15 @@
+# Compose uses repo root as context for backend/Dockerfile — this shrinks the context and speeds layer reuse.
+.git
+.github
+**/.DS_Store
+**/npm-debug.log*
+**/.env
+**/.env.*
+**/.env.local
+
+backend/node_modules
+backend/dist
+backend/logs
+
+frontend/node_modules
+frontend/dist

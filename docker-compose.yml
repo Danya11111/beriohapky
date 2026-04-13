@@ -47,6 +47,8 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      # production = API + embedded Mini App dist | production-backend-only = API only (skips Vite; faster backend rollouts)
+      target: ${BACKEND_DOCKER_TARGET:-production}
     container_name: chvetyk_backend
     env_file:
       - backend/.env

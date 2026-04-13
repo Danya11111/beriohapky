@@ -50,7 +50,7 @@ jobs:
             frontend/package-lock.json
 
       - name: Install backend deps
-        run: npm ci
+        run: npm ci --no-audit --no-fund
         working-directory: backend
 
       - name: Build backend
@@ -58,11 +58,7 @@ jobs:
         working-directory: backend
 
       - name: Install frontend deps
-        run: npm ci --include=optional
-        working-directory: frontend
-
-      - name: Ensure Rollup native binary (npm optional deps bug workaround)
-        run: npm install --no-save @rollup/rollup-linux-x64-gnu
+        run: npm ci --no-audit --no-fund --include=optional
         working-directory: frontend
 
       - name: Build frontend

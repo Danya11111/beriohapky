@@ -9,6 +9,7 @@ Telegram-бот с мини-приложением для автоматизац
 - [**docs/architecture.md**](docs/architecture.md) — архитектура и структура
 - [**docs/ORDER_FLOW.md**](docs/ORDER_FLOW.md) — поток заказов
 - [**docs/DEPLOYMENT-COMMANDS.md**](docs/DEPLOYMENT-COMMANDS.md) — деплой и команды на сервере
+- [**docs/DEPLOY-BACKEND.md**](docs/DEPLOY-BACKEND.md) — backend-only Docker / proxy rollout
 - [**docs/API_REQUEST_TO_POSIFLORA.md**](docs/API_REQUEST_TO_POSIFLORA.md) — запросы к Posiflora API
 - [**backend/docs/SAFETY_BOUNDARIES.md**](backend/docs/SAFETY_BOUNDARIES.md) — границы безопасности и source of truth
 
