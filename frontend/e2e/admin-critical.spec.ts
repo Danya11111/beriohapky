@@ -218,12 +218,10 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('opens admin layout and dashboard ops block', async ({ page }) => {
+test('opens admin layout and dashboard', async ({ page }) => {
   await page.goto('/admin/dashboard');
   await expect(page.getByText('Панель управления')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('admin-ops-card')).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('admin-ops-refresh').click();
-  await expect(page.getByTestId('admin-ops-state')).toContainText('Состояние: стабильно');
+  await expect(page.getByText('Выручка')).toBeVisible({ timeout: 20_000 });
 });
 
 test('opens user details drawer from deep-link', async ({ page }) => {

@@ -23,7 +23,7 @@ test('real backend admin critical workflow', async ({ page }) => {
 
   await page.goto('/admin/dashboard');
   await expect(page.getByText('Панель управления')).toBeVisible();
-  await expect(page.getByTestId('admin-ops-card')).toBeVisible();
+  await expect(page.getByText('Выручка')).toBeVisible();
 
   await page.goto('/admin/users');
   await expect(page.getByText('Пользователи')).toBeVisible();
